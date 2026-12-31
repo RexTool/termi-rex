@@ -11,6 +11,7 @@ add_library(
     ai/http_client.cpp
     ai/providers.cpp
     ai/note_ai_service.cpp
+    ai/voice_service.cpp
     component/editor_buffer.cpp
     component/mascot.cpp
     dom/editor_view.cpp
