@@ -5,10 +5,11 @@ A terminal-based note-taking application built with C++23, FTXUI, and SQLite. Te
 ## Features
 
 - **Vim-Style Terminal Editor**: Normal, Insert, and Command (`:`) modes with `h/j/k/l`, `0`/`^`/`$`, `gg`/`G`, `i`/`a`/`A`/`o`, `x`, `:12` (jump to line), command history, and line/column tracking.
+- **VS Code-Style Explorer Sidebar**: Left sidebar showing your workspace save directory, SQLite database path, local text files, and saved SQLite notes (`Tab` to focus, `Ctrl+B` or `:files` to toggle, `n` to create a new note, `d` to delete, `Enter` to open).
 - **SQLite Storage & FTS5 Search**: Persistent SQLite note database (`notes` + `notes_fts` FTS5 index with BM25 ranking and substring fallback), automatic syncing when saving files, and an interactive `:notes` / `:search` drawer.
 - **Text Import & Export**: Atomic plain-text loading and saving via `NoteFile` (preserving LF/CRLF line endings and rejecting binary files), plus `:import` and `:export` commands.
-- **Roaming Mascot (Rex)**: A minimal, non-intrusive animated ASCII character roaming at the top of the workspace that reacts to commands and answers questions without stealing editor focus.
-- **Modular, Optional AI Integration**: Works 100% offline with AI disabled (`"provider": "none"`), or connects to OpenAI-compatible APIs, Anthropic, Gemini, local Ollama servers, local downloaded model CLIs (`llama-cli`, `mlx_lm`, etc.), custom executable scripts, or compiled C ABI shared-library plugins (`.dylib`/`.so`).
+- **3D Roaming Mascot (Rex)**: A 3D-shaded Unicode-block T-Rex with physics-based acceleration, hops, blinking, and ground shadow roaming at the top of the workspace without interfering with the editor.
+- **Voice Assistant & Modular AI**: Built-in Text-to-Speech (`:voice speak` / `:voice auto` via macOS `say` or configurable TTS) and configurable Speech-to-Text (`:voice listen` via `voice.stt_command`), paired with optional, modular AI providers (OpenAI-compatible, Anthropic, Gemini, Ollama, local CLI models, custom scripts, or C ABI plugins).
 
 ## Prerequisites
 
@@ -61,6 +62,8 @@ make run
 - `:import <file> [title]` — Import a plain-text file into SQLite
 - `:export <file>` — Export the current note to a plain-text file
 - `:ai [question]` — Ask Rex a question grounded in your notes (or open the interactive AI drawer with `:ai`)
+- `:voice [speak|auto|listen|stop|on|off]` — Speak AI answers/notes aloud, toggle auto-speak, or capture voice input
+- `:files` / `:sidebar` (or `Ctrl+B`, `Tab` to focus) — Toggle or focus the left Explorer sidebar
 - `:rex [pet|pause|roam|hide|show|<message>]` — Interact with or control the roaming mascot
 - `:help` — Toggle the command reference drawer
 
@@ -85,7 +88,14 @@ Termi-Rex looks for configuration in `--config <path>`, `./termi-rex.json`, or `
     "enabled": true,
     "name": "Rex",
     "style": "dino",
-    "roam_interval_ms": 320
+    "roam_interval_ms": 120
+  },
+  "voice": {
+    "enabled": true,
+    "auto_speak": false,
+    "tts_command": "",
+    "stt_command": "",
+    "timeout_ms": 20000
   },
   "command_aliases": {
     "ask": "ai",

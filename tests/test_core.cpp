@@ -49,6 +49,10 @@ TEST(config_defaults_save_load_and_env_key) {
     cfg.ai.model = "gpt-4o-mini";
     cfg.ai.apiKeyEnv = "TERMI_REX_TEST_KEY";
     cfg.mascot.style = "compact";
+    cfg.voice.enabled = true;
+    cfg.voice.autoSpeak = true;
+    cfg.voice.sttCommand = "echo hello";
+    cfg.showSidebar = false;
     cfg.commandAliases["dino"] = "rex";
 
     const fs::path tmpPath = fs::temp_directory_path() / "termi_rex_test_config.json";
@@ -63,6 +67,9 @@ TEST(config_defaults_save_load_and_env_key) {
     EXPECT_EQ(loaded->ai.provider, std::string("openai"));
     EXPECT_EQ(loaded->ai.model, std::string("gpt-4o-mini"));
     EXPECT_EQ(loaded->mascot.style, std::string("compact"));
+    EXPECT_TRUE(loaded->voice.autoSpeak);
+    EXPECT_EQ(loaded->voice.sttCommand, std::string("echo hello"));
+    EXPECT_FALSE(loaded->showSidebar);
     EXPECT_EQ(loaded->commandAliases.at("dino"), std::string("rex"));
 
 #if !defined(_WIN32)
@@ -117,6 +124,16 @@ TEST(command_parser_builtins_goto_and_aliases) {
         auto cmd = parser.parse("find sqlite");
         EXPECT_EQ(cmd.action, CommandAction::SearchNotes);
         EXPECT_EQ(cmd.argument, std::string("sqlite"));
+    }
+    {
+        auto cmd = parser.parse("voice auto");
+        EXPECT_EQ(cmd.action, CommandAction::Voice);
+        EXPECT_EQ(cmd.tokens.size(), 1u);
+        EXPECT_EQ(cmd.tokens[0], std::string("auto"));
+    }
+    {
+        auto cmd = parser.parse("files");
+        EXPECT_EQ(cmd.action, CommandAction::Sidebar);
     }
     {
         auto cmd = parser.parse("nonexistent");

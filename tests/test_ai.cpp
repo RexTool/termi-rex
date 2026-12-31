@@ -8,6 +8,7 @@
 #include "ai/http_client.hpp"
 #include "ai/note_ai_service.hpp"
 #include "ai/providers.hpp"
+#include "ai/voice_service.hpp"
 #include "core/config.hpp"
 #include "core/json.hpp"
 #include "document/note_store.hpp"
@@ -220,5 +221,32 @@ TEST(ai_dynamic_plugin_provider_loads_shared_library) {
     auto res = p->complete(ai::AiRequest{"hello plugin", "", "", 0.2, {}});
     EXPECT_TRUE(res.has_value());
     EXPECT_EQ(res->answer, std::string("Plugin echoed: hello plugin"));
+}
+
+TEST(voice_service_tts_and_stt_commands) {
+    core::VoiceConfig vcfg;
+    vcfg.enabled = true;
+    vcfg.autoSpeak = true;
+    vcfg.ttsCommand = "printf '%s' {text} >/dev/null";
+    vcfg.sttCommand = "printf 'summarize my notes'";
+
+    ai::VoiceService voice(vcfg);
+    EXPECT_TRUE(voice.isEnabled());
+    EXPECT_TRUE(voice.autoSpeak());
+    EXPECT_TRUE(voice.hasTts());
+    EXPECT_TRUE(voice.hasStt());
+    EXPECT_EQ(voice.statusLabel(), std::string("auto"));
+
+    std::promise<std::expected<void, std::string>> speakPromise;
+    auto speakFuture = speakPromise.get_future();
+    voice.speakAsync("Hello Rex", [&](auto res) { speakPromise.set_value(std::move(res)); });
+    EXPECT_TRUE(speakFuture.get().has_value());
+
+    std::promise<std::expected<std::string, std::string>> listenPromise;
+    auto listenFuture = listenPromise.get_future();
+    voice.listenAsync([&](auto res) { listenPromise.set_value(std::move(res)); });
+    auto listened = listenFuture.get();
+    EXPECT_TRUE(listened.has_value());
+    EXPECT_EQ(*listened, std::string("summarize my notes"));
 }
 #endif

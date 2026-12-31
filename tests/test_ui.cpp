@@ -69,10 +69,18 @@ TEST(mascot_roaming_states_and_rendering) {
     mascot.pet();
     EXPECT_EQ(mascot.mood(), component::MascotMood::Happy);
     EXPECT_FALSE(mascot.speech().empty());
+    mascot.tick(60);
+    EXPECT_TRUE(mascot.verticalOffset() > 0.0);
+
+    mascot.setSpeaking(true);
+    EXPECT_EQ(mascot.mood(), component::MascotMood::Speaking);
+    const std::string speakingOut = renderToString(mascot.render(70), 70, 5);
+    EXPECT_TRUE(speakingOut.find("Rex: speaking") != std::string::npos);
+    mascot.setSpeaking(false);
 
     mascot.setThinking(true);
     EXPECT_EQ(mascot.mood(), component::MascotMood::Thinking);
-    const std::string thinkingOut = renderToString(mascot.render(60), 60, 2);
+    const std::string thinkingOut = renderToString(mascot.render(70), 70, 5);
     EXPECT_TRUE(thinkingOut.find("Rex: thinking...") != std::string::npos);
 
     mascot.setThinking(false);
@@ -94,6 +102,14 @@ TEST(editor_view_renders_workspace_and_drawers) {
     state.column = 4;
     state.noteCount = 3;
     state.aiProviderLabel = "ollama";
+    state.voiceStatusLabel = "ready";
+    state.showSidebar = true;
+    state.workspaceDirLabel = "/Users/demo/notes";
+    state.databasePathLabel = "/Users/demo/.local/share/termi-rex/notes.db";
+    state.explorerItems = {
+        ExplorerItem{ExplorerKind::File, 0, "notes.txt", "notes.txt", "file", true},
+        ExplorerItem{ExplorerKind::DbNote, 1, {}, "#1 Plan", "Ship", false},
+    };
     state.statusMessage = "line 12";
     state.drawer = ActiveDrawer::Ai;
     state.aiQuestion = "What is the plan?";
@@ -101,14 +117,17 @@ TEST(editor_view_renders_workspace_and_drawers) {
     state.aiCitedNotes = {"#1 Plan"};
 
     component::MascotController mascot;
-    state.mascotHeader = mascot.render(80);
+    state.mascotHeader = mascot.render(100);
 
     const std::string rendered = renderToString(
-        renderWorkspaceView(ftxui::text("Hello world"), state), 80, 18);
+        renderWorkspaceView(ftxui::text("Hello world"), state), 100, 24);
 
+    EXPECT_TRUE(rendered.find("EXPLORER") != std::string::npos);
+    EXPECT_TRUE(rendered.find("WORKSPACE FILES") != std::string::npos);
+    EXPECT_TRUE(rendered.find("SQLITE NOTES") != std::string::npos);
     EXPECT_TRUE(rendered.find("Termi-Rex - notes.txt [+]") != std::string::npos);
     EXPECT_TRUE(rendered.find("Ln 12, Col 4") != std::string::npos);
     EXPECT_TRUE(rendered.find("Ship v1.0 cleanly.") != std::string::npos);
     EXPECT_TRUE(rendered.find("Sources: #1 Plan") != std::string::npos);
-    EXPECT_TRUE(rendered.find("NORMAL - line 12") != std::string::npos);
+    EXPECT_TRUE(rendered.find("VOICE:ready") != std::string::npos);
 }
