@@ -1,4 +1,4 @@
-.PHONY: all configure build run clean
+.PHONY: all configure build run test clean
 
 ifeq ($(OS),Windows_NT)
 ARGS = -G Ninja -DCMAKE_CXX_COMPILER=g++
@@ -16,7 +16,7 @@ all:
 create:
 	$(MAKE) build
 	$(MAKE) run
-	
+
 configure:
 	cmake -S . -B build $(ARGS)
 
@@ -25,6 +25,10 @@ build:
 
 run:
 	"$(APP)"
+
+test:
+	cmake --build build --parallel
+	ctest --test-dir build --output-on-failure --verbose
 
 clean:
 	cmake -E rm -rf build

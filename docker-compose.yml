@@ -1,0 +1,14 @@
+services:
+  termi-rex:
+    build: .
+    image: termi-rex:latest
+    stdin_open: true
+    tty: true
+    volumes:
+      - ${TERMI_REX_NOTES_DIR:-./notes}:/notes
+      - ${TERMI_REX_CONFIG_DIR:-~/.config/termi-rex}:/root/.config/termi-rex
+    environment:
+      - TERM=xterm-256color
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
