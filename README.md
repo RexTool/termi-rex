@@ -1,6 +1,6 @@
 # Termi-Rex
 
-A colorful, Vim-style terminal note editor powered by **C++23**, **FTXUI**, and **SQLite** — featuring multi-file tabs, a VS Code-style Explorer sidebar, FTS5 search, optional modular AI + Voice assistant, and **Rex**, a lively 3D T-Rex mascot.
+A colorful, Vim-style terminal note editor built with C++23, FTXUI, and SQLite. It includes multi-file tabs, a side file list, instant search, optional AI & voice help, and **Rex**, a lively 3D T-Rex mascot.
 
 ---
 
@@ -41,11 +41,11 @@ make run
 
 ## First-Run Setup Wizard
 
-The first time you run Termi-Rex (or anytime with `--setup`), a guided, color-coded wizard walks you through:
-1. Where to store your `notes.db` SQLite database and workspace files
-2. Whether to connect an AI provider (`none`, `ollama`, `openai`, `anthropic`, `gemini`, or a local CLI model)
-3. Voice Assistant options (TTS auto-speak & optional STT)
-4. Customizing **Rex** (name & style)
+The first time you run Termi-Rex (or anytime with `--setup`), a quick color-coded wizard asks you:
+1. **Where to save your notes** (pick any folder — we create `notes.db` automatically)
+2. **Whether to turn on an AI helper** — if you already have **Ollama** installed, Termi-Rex finds your downloaded AI models automatically so you just pick a number!
+3. **Voice** (read AI answers out loud)
+4. **Your T-Rex buddy** (name and size)
 
 Re-run it anytime:
 ```sh
@@ -115,14 +115,14 @@ Config lives at `~/.config/termi-rex/config.json` (or `./termi-rex.json`, or `--
 }
 ```
 
-### AI Providers (All Optional)
-- `"none"` — 100% offline (default)
-- `"ollama"` — Local Ollama server (`http://localhost:11434/api/chat`)
-- `"openai"` — OpenAI, Groq, OpenRouter, LM Studio, vLLM, or `llama-server`
-- `"anthropic"` — Claude Messages API
-- `"gemini"` — Google Gemini API
-- `"local"` / `"command"` — Any local CLI (`llama-cli`, `mlx_lm`) or custom script (safe `{prompt}` / JSON stdio)
-- `"plugin"` — External C ABI shared library (`.dylib`/`.so`) exporting `termi_rex_ai_provider_name`, `termi_rex_ai_complete`, and `termi_rex_ai_free` (see [ai_provider.hpp](src/ai/ai_provider.hpp))
+### AI Options (All Optional)
+- `"none"` — No AI, 100% offline (default)
+- `"ollama"` — Free local AI on your computer (Termi-Rex auto-detects installed Ollama models during `--setup`)
+- `"openai"` — OpenAI (or any compatible service like Groq, OpenRouter, LM Studio)
+- `"anthropic"` — Claude
+- `"gemini"` — Google Gemini
+- `"local"` / `"command"` — Any local AI program or custom script on your computer
+- `"plugin"` — Custom add-on library (for developers — see [ai_provider.hpp](src/ai/ai_provider.hpp))
 
 ---
 
