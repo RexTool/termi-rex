@@ -1,15 +1,59 @@
 /*
  * Owner: RexTool
  * Description: Editor view component for RexTool. Handles the display and interaction of the text editor within the UI.
- */ 
+ */
 
- #ifndef EDITOR_VIEW_HPP
+#ifndef EDITOR_VIEW_HPP
 #define EDITOR_VIEW_HPP
 
-#include <string>
+#include <cstdint>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include <ftxui/dom/elements.hpp>
+
+struct DrawerItem {
+    std::int64_t id = 0;
+    std::string title;
+    std::string detail;
+};
+
+enum class ActiveDrawer {
+    None,
+    Ai,
+    Notes,
+    Search,
+    Help,
+};
+
+struct WorkspaceViewState {
+    bool insertMode = false;
+    std::string title = "Untitled";
+    std::optional<std::string> commandText = std::nullopt;
+    bool modified = false;
+    std::string statusMessage;
+    int line = 1;
+    int column = 1;
+    int noteCount = 0;
+    std::string aiProviderLabel = "off";
+
+    ftxui::Element mascotHeader;
+    ActiveDrawer drawer = ActiveDrawer::None;
+
+    // AI drawer state
+    std::string aiQuestion;
+    std::string aiAnswer;
+    std::vector<std::string> aiCitedNotes;
+    bool aiBusy = false;
+    bool aiInputFocused = false;
+    ftxui::Element aiInputElement;
+
+    // Notes / Search drawer state
+    std::string drawerTitle;
+    std::vector<DrawerItem> drawerItems;
+    int drawerSelected = 0;
+};
 
 ftxui::Element createLine(const std::string& content);
 ftxui::Element renderEditorView(
@@ -20,14 +64,14 @@ ftxui::Element renderEditorView(
     bool modified = false,
     const std::string& statusMessage = "");
 
-
 ftxui::Element showTitleRow(std::string title, bool modified = false);
 ftxui::Element showStatusRow(
     bool insertMode,
     const std::optional<std::string>& commandText = std::nullopt,
     const std::string& statusMessage = "");
 
-
-
+ftxui::Element renderWorkspaceView(
+    ftxui::Element body,
+    const WorkspaceViewState& state);
 
 #endif
