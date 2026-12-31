@@ -1,16 +1,38 @@
 #include "component/mascot.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <ctime>
 #include <utility>
 
 namespace termi_rex::component {
 
+namespace {
+
+constexpr std::array<const char*, 10> kQuotesOfTheDay = {
+    "\"Small notes compound into big ideas.\"",
+    "\"Write clearly today; future-you will thank you.\"",
+    "\"Simplicity is the soul of fast tools.\"",
+    "\"Capture first, organize second, ship third.\"",
+    "\"Even a T-Rex started with a single line.\"",
+    "\"Good docs are a gift to your tomorrow self.\"",
+    "\"Focus on one buffer, finish one thought.\"",
+    "\"Tip: press gt / gT to hop between open tabs!\"",
+    "\"Tip: :rex roar or :rex wave for a dino flex!\"",
+    "\"Tip: try :setup anytime to tweak AI & voice.\"",
+};
+
+}  // namespace
+
 MascotController::MascotController(core::MascotConfig config)
-    : config_(std::move(config)) {
+    : config_(std::move(config)),
+      rng_(static_cast<std::mt19937::result_type>(std::time(nullptr) ^ 0x5EED1234)) {
     if (!config_.enabled) {
         mood_ = MascotMood::Hidden;
     }
+    const std::time_t now = std::time(nullptr);
+    quoteIndex_ = static_cast<std::size_t>((now / 86400) % static_cast<std::time_t>(kQuotesOfTheDay.size()));
 }
 
 void MascotController::configure(core::MascotConfig config) {
@@ -28,18 +50,111 @@ void MascotController::hop(double impulse) {
     }
 }
 
+void MascotController::pickNextWanderTarget(int maxPos) {
+    if (maxPos <= 2) {
+        targetX_ = 0.0;
+        return;
+    }
+    std::uniform_int_distribution<int> posDist(0, maxPos);
+    std::uniform_real_distribution<double> speedDist(0.38, 0.92);
+    int candidate = posDist(rng_);
+    if (std::abs(candidate - position()) < std::min(6, maxPos / 2)) {
+        candidate = (position() < maxPos / 2) ? maxPos : 0;
+    }
+    targetX_ = static_cast<double>(candidate);
+    cruiseSpeed_ = speedDist(rng_);
+    direction_ = (targetX_ >= x_) ? 1 : -1;
+}
+
+void MascotController::triggerRandomGesture() {
+    std::uniform_int_distribution<int> dist(0, 6);
+    switch (dist(rng_)) {
+        case 0:
+            gesture_ = MascotGesture::Wave;
+            gestureTicksRemaining_ = 14;
+            say("rawr! hi!", 18);
+            break;
+        case 1:
+            gesture_ = MascotGesture::Roar;
+            gestureTicksRemaining_ = 12;
+            hop(0.75);
+            say("RAWR!", 16);
+            break;
+        case 2:
+            gesture_ = MascotGesture::TailWag;
+            gestureTicksRemaining_ = 18;
+            break;
+        case 3:
+            gesture_ = MascotGesture::LookAround;
+            gestureTicksRemaining_ = 16;
+            direction_ = -direction_;
+            break;
+        case 4:
+            gesture_ = MascotGesture::Sniff;
+            gestureTicksRemaining_ = 14;
+            say("*sniffs notes*", 18);
+            break;
+        case 5:
+            gesture_ = MascotGesture::None;
+            pendingHops_ = 1;
+            hop(0.85);
+            break;
+        default:
+            showQuoteOfTheDay();
+            break;
+    }
+    std::uniform_int_distribution<int> nextDist(28, 64);
+    nextGestureIn_ = nextDist(rng_);
+}
+
+std::string MascotController::quoteOfTheDay(std::size_t indexOffset) const {
+    const std::size_t idx = (quoteIndex_ + indexOffset) % kQuotesOfTheDay.size();
+    return kQuotesOfTheDay[idx];
+}
+
+void MascotController::showQuoteOfTheDay() {
+    if (!config_.enabled) return;
+    gesture_ = MascotGesture::Wave;
+    gestureTicksRemaining_ = 16;
+    say(quoteOfTheDay(), 48);
+    ++quoteIndex_;
+}
+
+void MascotController::roar() {
+    if (!config_.enabled) return;
+    mood_ = MascotMood::Happy;
+    gesture_ = MascotGesture::Roar;
+    gestureTicksRemaining_ = 16;
+    hop(1.0);
+    say("ROOOAAR!", 24);
+}
+
+void MascotController::wave() {
+    if (!config_.enabled) return;
+    mood_ = MascotMood::Happy;
+    gesture_ = MascotGesture::Wave;
+    gestureTicksRemaining_ = 18;
+    say("Hey there! ~tiny wave~", 26);
+}
+
 void MascotController::tick(int terminalWidth) {
     if (!isVisible()) return;
 
     ++animFrame_;
-    bobPhase_ += 0.35;
 
     // Natural eye-blink cycle.
     if (blinkTicksRemaining_ > 0) {
         --blinkTicksRemaining_;
     } else if (--nextBlinkIn_ <= 0) {
         blinkTicksRemaining_ = 2;
-        nextBlinkIn_ = 22 + (animFrame_ % 17);
+        nextBlinkIn_ = 18 + (animFrame_ % 19);
+    }
+
+    if (gestureTicksRemaining_ > 0) {
+        --gestureTicksRemaining_;
+        if (gestureTicksRemaining_ == 0) {
+            gesture_ = MascotGesture::None;
+        }
     }
 
     if (speechTicksRemaining_ > 0) {
@@ -54,13 +169,17 @@ void MascotController::tick(int terminalWidth) {
         }
     }
 
-    // Vertical hop + gravity physics.
+    // Vertical hop + gravity physics (including playful double-hops).
     if (y_ > 0.0 || vy_ != 0.0) {
         y_ += vy_;
         vy_ -= 0.28;
         if (y_ <= 0.0) {
             y_ = 0.0;
             vy_ = 0.0;
+            if (pendingHops_ > 0) {
+                --pendingHops_;
+                vy_ = 0.72;
+            }
         }
     }
 
@@ -75,49 +194,57 @@ void MascotController::tick(int terminalWidth) {
         return;
     }
 
+    // Periodically share a Quote of the Day or dino tip when quiet.
+    if (speech_.empty() && --nextQuoteIn_ <= 0) {
+        showQuoteOfTheDay();
+        nextQuoteIn_ = 180;
+    }
+
+    const int spriteWidth = currentSprite().width;
+    const int maxPos = std::max(0, terminalWidth - spriteWidth - 2);
+
     if (pauseTicksRemaining_ > 0) {
         --pauseTicksRemaining_;
         vx_ += (0.0 - vx_) * 0.35;
-        x_ += vx_;
+        x_ = std::clamp(x_ + vx_, 0.0, static_cast<double>(maxPos));
+        if (--nextGestureIn_ <= 0 && gesture_ == MascotGesture::None) {
+            triggerRandomGesture();
+        }
         if (pauseTicksRemaining_ == 0) {
             mood_ = MascotMood::Roaming;
-            targetVx_ = 0.52 * static_cast<double>(direction_);
-            idleCountdown_ = 32 + (animFrame_ % 24);
+            pickNextWanderTarget(maxPos);
         }
         return;
     }
 
-    mood_ = MascotMood::Roaming;
-    const int spriteWidth = currentSprite().width;
-    const double maxPos = static_cast<double>(std::max(0, terminalWidth - spriteWidth - 2));
-
-    if (maxPos <= 0.0) {
+    if (maxPos <= 0) {
         x_ = 0.0;
         vx_ = 0.0;
         return;
     }
 
-    // Smooth acceleration toward target velocity.
-    targetVx_ = 0.55 * static_cast<double>(direction_);
-    vx_ += (targetVx_ - vx_) * 0.25;
-    x_ += vx_;
-    stepPhase_ += std::abs(vx_) * 1.35;
-
-    if (x_ >= maxPos) {
-        x_ = maxPos;
-        direction_ = -1;
-        vx_ = -0.2;
-        hop(0.55);
-    } else if (x_ <= 0.0) {
-        x_ = 0.0;
-        direction_ = 1;
-        vx_ = 0.2;
-        hop(0.55);
+    // Wander smoothly toward targetX_ (free movement, not just edge-to-edge).
+    const double delta = targetX_ - x_;
+    if (std::abs(delta) < 1.2) {
+        std::uniform_int_distribution<int> pauseDist(10, 26);
+        pauseTicksRemaining_ = pauseDist(rng_);
+        mood_ = MascotMood::Idle;
+        if (--nextGestureIn_ <= 0 && gesture_ == MascotGesture::None) {
+            triggerRandomGesture();
+        }
+        return;
     }
 
-    if (--idleCountdown_ <= 0) {
-        pauseTicksRemaining_ = 10 + (animFrame_ % 8);
-        mood_ = MascotMood::Idle;
+    mood_ = MascotMood::Roaming;
+    direction_ = (delta >= 0.0) ? 1 : -1;
+    const double desiredVx = cruiseSpeed_ * static_cast<double>(direction_);
+    vx_ += (desiredVx - vx_) * 0.22;
+    x_ = std::clamp(x_ + vx_, 0.0, static_cast<double>(maxPos));
+    stepPhase_ += std::abs(vx_) * 1.45;
+
+    // Occasional playful mid-stride hop or gesture.
+    if (--nextGestureIn_ <= 0 && gesture_ == MascotGesture::None) {
+        triggerRandomGesture();
     }
 }
 
@@ -149,8 +276,11 @@ void MascotController::setSpeaking(bool speaking) {
 void MascotController::pet() {
     if (!config_.enabled) return;
     mood_ = MascotMood::Happy;
+    gesture_ = MascotGesture::TailWag;
+    gestureTicksRemaining_ = 20;
+    pendingHops_ = 1;
     hop(0.95);
-    say("*happy 3D dino hop!*", 26);
+    say("*happy T-Rex stomp!*", 26);
 }
 
 void MascotController::pause() {
@@ -191,14 +321,19 @@ void MascotController::reactToCommand(core::CommandAction action, std::string_vi
         case core::CommandAction::Write:
         case core::CommandAction::WriteQuit:
             mood_ = MascotMood::Happy;
-            hop(0.75);
+            gesture_ = MascotGesture::Wave;
+            gestureTicksRemaining_ = 14;
+            hop(0.8);
             say("Saved!", 22);
             break;
         case core::CommandAction::GotoLine:
+            hop(0.45);
             say(detail.empty() ? "Jumped!" : ("Line " + std::string(detail)), 16);
             break;
         case core::CommandAction::SearchNotes:
-            say("Scanning notes...", 18);
+            gesture_ = MascotGesture::Sniff;
+            gestureTicksRemaining_ = 14;
+            say("Sniffing notes...", 18);
             break;
         case core::CommandAction::ImportFile:
         case core::CommandAction::ExportFile:
@@ -222,93 +357,86 @@ MascotSprite MascotController::currentSprite() const {
     const bool pulse = (animFrame_ % 4) < 2;
     const bool blink = blinkTicksRemaining_ > 0;
     const bool lifted = y_ > 0.35;
+    const bool wag = (gesture_ == MascotGesture::TailWag) && pulse;
+    const bool roaring = (gesture_ == MascotGesture::Roar) || (mood_ == MascotMood::Speaking && pulse);
+    const bool waving = (gesture_ == MascotGesture::Wave);
 
     if (config_.style == "compact") {
-        if (mood_ == MascotMood::Thinking) {
-            return {"", pulse ? "~(?o>" : "~(o?>", "", " ░▒░ ", 5, lifted};
-        }
-        if (mood_ == MascotMood::Speaking) {
-            return {"", pulse ? "~(o>) )" : "~(o>))", "", " ░▒░ ", 7, lifted};
-        }
-        if (mood_ == MascotMood::Happy) {
-            return {"", "~(^o^)", "", " ░▒░ ", 6, lifted};
-        }
-        if (mood_ == MascotMood::Sleeping) {
-            return {"", "~(-_-)", "", " ░▒░ ", 6, lifted};
-        }
-        if (direction_ >= 0) {
-            return {"", stepA ? "~(_o>" : "~(_o)", "", " ░▒░ ", 5, lifted};
-        }
-        return {"", stepA ? "<o_)~" : "(o_)~", "", " ░▒░ ", 5, lifted};
+        if (mood_ == MascotMood::Thinking) return {"", "", pulse ? "🦖?" : "🦖✦", "", "", "░▒░", 4, lifted};
+        if (mood_ == MascotMood::Speaking) return {"", "", pulse ? "🦖)" : "🦖»", "", "", "░▒░", 4, lifted};
+        if (mood_ == MascotMood::Happy) return {"", "", "🦖!", "", "", "░▒░", 4, lifted};
+        if (mood_ == MascotMood::Sleeping) return {"", "", "🦖z", "", "", "░▒░", 4, lifted};
+        return {"", "", stepA ? "🦖>" : "🦖 ", "", "", "░▒░", 4, lifted};
     }
 
-    // 3D-shaded Unicode-block Rex sprite (constant 10-column footprint).
+    // 3D-shaded bipedal T-Rex silhouette (13 columns wide).
     std::string eye = blink ? "━" : "◉";
-    if (mood_ == MascotMood::Happy) eye = "^";
-    else if (mood_ == MascotMood::Sleeping) eye = "-";
+    if (mood_ == MascotMood::Happy || waving) eye = "^";
+    else if (mood_ == MascotMood::Sleeping) eye = "─";
     else if (mood_ == MascotMood::Thinking) eye = "◎";
+    else if (roaring) eye = "◈";
 
-    const std::string shadow = lifted ? "   ░▒▒░   " : " ░▒▓▓▓▓▒░ ";
+    const std::string shadow = lifted ? "   ░▒▒▒▒░    " : " ░▒▓▓▓▓▓▓▒░  ";
 
-    if (mood_ == MascotMood::Thinking) {
-        return {
-            pulse ? "  ✦ ▄███▄ " : "  ✧ ▄███▄ ",
-            "▄  ▐█" + eye + "███▀",
-            "▀████▀█▀█ ",
-            shadow,
-            10,
-            lifted,
-        };
+    const bool right = (direction_ >= 0);
+    if (right) {
+        std::string crown = "      ▄████▄ ";
+        if (mood_ == MascotMood::Thinking) crown = pulse ? "  ✦   ▄████▄ " : "  ✧   ▄████▄ ";
+        else if (mood_ == MascotMood::Sleeping) crown = pulse ? "  z   ▄████▄ " : "  Z   ▄████▄ ";
+        else if (roaring) crown = "      ▄████▄✦";
+
+        const std::string head = roaring
+                                     ? ("     ▐█" + eye + "█▀▄  ")
+                                     : (mood_ == MascotMood::Speaking
+                                            ? ("     ▐█" + eye + "█▀▀» ")
+                                            : ("     ▐█" + eye + "█▀▀▀ "));
+
+        const std::string tail = wag ? "▀" : "▄";
+        const std::string torso = waving
+                                      ? (tail + "    ▐████▀  ")
+                                      : (tail + "    ▐████▄  ");
+        const std::string belly = wag ? "▄████████▀   " : "▀████████▀   ";
+
+        std::string legs = "  ▐█   █▌    ";
+        if (mood_ == MascotMood::Sleeping) {
+            legs = "  ▄▄   ▄▄    ";
+        } else if (std::abs(vx_) >= 0.10) {
+            legs = stepA ? "  ▐█▀  ▀█▌   " : "   ▐█  █▌    ";
+        } else if (gesture_ == MascotGesture::Sniff) {
+            legs = "  ▐█   ▐█▄   ";
+        }
+
+        return {crown, head, torso, belly, legs, shadow, 13, lifted};
     }
 
-    if (mood_ == MascotMood::Speaking) {
-        const std::string wave = pulse ? ")" : "»";
-        return {
-            "    ▄███▄" + wave,
-            "▄  ▐█" + eye + "███▀" + wave,
-            "▀████▀█▀█ ",
-            shadow,
-            10,
-            lifted,
-        };
-    }
+    // Left-facing T-Rex silhouette (mirrored).
+    std::string crown = " ▄████▄      ";
+    if (mood_ == MascotMood::Thinking) crown = pulse ? " ▄████▄   ✦  " : " ▄████▄   ✧  ";
+    else if (mood_ == MascotMood::Sleeping) crown = pulse ? " ▄████▄   z  " : " ▄████▄   Z  ";
+    else if (roaring) crown = "✦▄████▄      ";
 
+    const std::string head = roaring
+                                 ? ("  ▄▀█" + eye + "█▌     ")
+                                 : (mood_ == MascotMood::Speaking
+                                        ? (" «▀▀█" + eye + "█▌     ")
+                                        : (" ▀▀▀█" + eye + "█▌     "));
+
+    const std::string tail = wag ? "▀" : "▄";
+    const std::string torso = waving
+                                  ? ("  ▀████▌    " + tail)
+                                  : ("  ▄████▌    " + tail);
+    const std::string belly = wag ? "   ▀████████▄" : "   ▀████████▀";
+
+    std::string legs = "    ▐█   █▌  ";
     if (mood_ == MascotMood::Sleeping) {
-        return {
-            pulse ? " z  ▄███▄ " : " Z  ▄███▄ ",
-            "▄  ▐█-███▄",
-            "▀████████ ",
-            " ░▒▓▓▓▓▒░ ",
-            10,
-            false,
-        };
+        legs = "    ▄▄   ▄▄  ";
+    } else if (std::abs(vx_) >= 0.10) {
+        legs = stepA ? "   ▐█▀  ▀█▌  " : "    ▐█  █▌   ";
+    } else if (gesture_ == MascotGesture::Sniff) {
+        legs = "   ▄█▌   █▌  ";
     }
 
-    if (direction_ >= 0) {
-        const std::string legs = (std::abs(vx_) < 0.12)
-                                     ? "▀████▀█▀█ "
-                                     : (stepA ? "▀████▀█▄▀ " : "▀████▀▄█▄ ");
-        return {
-            "    ▄███▄ ",
-            "▄  ▐█" + eye + "███▀",
-            legs,
-            shadow,
-            10,
-            lifted,
-        };
-    }
-
-    const std::string legsLeft = (std::abs(vx_) < 0.12)
-                                     ? " █▀█▀████▀"
-                                     : (stepA ? " ▀▄█▀████▀" : " ▄█▄▀████▀");
-    return {
-        " ▄███▄    ",
-        "▀███" + eye + "█▌  ▄",
-        legsLeft,
-        shadow,
-        10,
-        lifted,
-    };
+    return {crown, head, torso, belly, legs, shadow, 13, lifted};
 }
 
 ftxui::Element MascotController::render(int terminalWidth) const {
@@ -318,7 +446,7 @@ ftxui::Element MascotController::render(int terminalWidth) const {
         return text("");
     }
 
-    const int width = std::max(28, terminalWidth);
+    const int width = std::max(32, terminalWidth);
     const MascotSprite sprite = currentSprite();
     const int pos = std::clamp(position(), 0, std::max(0, width - sprite.width - 2));
 
@@ -337,18 +465,22 @@ ftxui::Element MascotController::render(int terminalWidth) const {
         (pos + sprite.width + bubbleWidth >= width - 2) &&
         (pos >= bubbleWidth + 1);
 
-    const Color headColor = Color::RGB(110, 231, 183);   // Mint highlight
-    const Color bodyColor = Color::RGB(16, 185, 129);    // Emerald 3D midtone
-    const Color legColor = Color::RGB(5, 150, 105);      // Deep teal-green shade
-    const Color shadowColor = Color::RGB(71, 85, 105);   // Slate ground shadow
+    const Color crownColor = Color::RGB(167, 243, 208);  // Bright mint 3D top highlight
+    const Color headColor = Color::RGB(52, 211, 153);    // Luminous emerald
+    const Color torsoColor = Color::RGB(16, 185, 129);   // Rich dino emerald
+    const Color bellyColor = Color::RGB(20, 184, 166);   // Teal underbelly
+    const Color legColor = Color::RGB(13, 148, 136);     // Deep teal shade
+    const Color shadowColor = Color::RGB(71, 85, 105);   // Slate shadow
     const Color bubbleColor = (mood_ == MascotMood::Thinking)
                                   ? Color::RGB(192, 132, 252)
-                                  : Color::RGB(56, 189, 248);
+                                  : (gesture_ == MascotGesture::Roar
+                                         ? Color::RGB(251, 191, 36)
+                                         : Color::RGB(56, 189, 248));
 
-    if (sprite.headLine.empty()) {
+    if (sprite.crownLine.empty()) {
         Elements row;
         if (pos > 0) row.push_back(text(std::string(static_cast<std::size_t>(pos), ' ')));
-        row.push_back(text(sprite.bodyLine) | bold | color(headColor));
+        row.push_back(text(sprite.torsoLine) | bold | color(headColor));
         if (!speechBubble.empty()) {
             row.push_back(text(speechBubble) | color(bubbleColor));
         }
@@ -361,7 +493,7 @@ ftxui::Element MascotController::render(int terminalWidth) const {
             if (placeLeft) {
                 const int leftPad = std::max(0, pos - bubbleWidth);
                 if (leftPad > 0) parts.push_back(text(std::string(static_cast<std::size_t>(leftPad), ' ')));
-                parts.push_back(text(speechBubble) | color(bubbleColor));
+                parts.push_back(text(speechBubble) | color(bubbleColor) | bold);
                 Element sp = text(line) | color(fg);
                 if (isBold) sp = sp | bold;
                 parts.push_back(std::move(sp));
@@ -370,7 +502,7 @@ ftxui::Element MascotController::render(int terminalWidth) const {
                 Element sp = text(line) | color(fg);
                 if (isBold) sp = sp | bold;
                 parts.push_back(std::move(sp));
-                parts.push_back(text(speechBubble) | color(bubbleColor));
+                parts.push_back(text(speechBubble) | color(bubbleColor) | bold);
             }
         } else {
             if (pos > 0) parts.push_back(text(std::string(static_cast<std::size_t>(pos), ' ')));
@@ -385,8 +517,10 @@ ftxui::Element MascotController::render(int terminalWidth) const {
     if (!sprite.lifted) {
         rows.push_back(text(""));
     }
+    rows.push_back(makeRow(sprite.crownLine, crownColor, true, false));
     rows.push_back(makeRow(sprite.headLine, headColor, true, true));
-    rows.push_back(makeRow(sprite.bodyLine, bodyColor, true, false));
+    rows.push_back(makeRow(sprite.torsoLine, torsoColor, true, false));
+    rows.push_back(makeRow(sprite.bellyLine, bellyColor, false, false));
     rows.push_back(makeRow(sprite.legsLine, legColor, false, false));
     if (sprite.lifted) {
         rows.push_back(text(""));

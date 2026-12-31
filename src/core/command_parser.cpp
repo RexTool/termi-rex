@@ -139,6 +139,16 @@ ParsedCommand CommandParser::parse(std::string_view rawCommand) const {
         result.action = CommandAction::Voice;
     } else if (cmd == "sidebar" || cmd == "files" || cmd == "explorer") {
         result.action = CommandAction::Sidebar;
+    } else if (cmd == "bn" || cmd == "bnext" || cmd == "tabnext" || cmd == "tabn") {
+        result.action = CommandAction::BufferNext;
+    } else if (cmd == "bp" || cmd == "bprev" || cmd == "tabprev" || cmd == "tabp") {
+        result.action = CommandAction::BufferPrev;
+    } else if (cmd == "bd" || cmd == "bd!" || cmd == "bdelete" || cmd == "tabc") {
+        result.action = CommandAction::BufferClose;
+    } else if (cmd == "buffers" || cmd == "tabs" || cmd == "ls") {
+        result.action = CommandAction::BufferList;
+    } else if (cmd == "setup" || cmd == "config") {
+        result.action = CommandAction::Setup;
     } else if (cmd == "rex" || cmd == "mascot") {
         result.action = CommandAction::Mascot;
     } else if (cmd == "help" || cmd == "h") {

@@ -5,9 +5,11 @@ add_library(
     STATIC
     core/json.cpp
     core/config.cpp
+    core/setup_wizard.cpp
     core/command_parser.cpp
     document/document.cpp
     document/note_store.cpp
+    document/buffer_manager.cpp
     ai/http_client.cpp
     ai/providers.cpp
     ai/note_ai_service.cpp

@@ -14,14 +14,18 @@ using namespace ftxui;
 
 namespace {
 
-// Futuristic, restrained cyber-terminal palette.
+// Rich, cohesive futuristic palette (cyber slate + cyan/emerald/violet/amber/rose).
 const Color kCyan = Color::RGB(34, 211, 238);
+const Color kSky = Color::RGB(56, 189, 248);
 const Color kEmerald = Color::RGB(52, 211, 153);
 const Color kAmber = Color::RGB(251, 191, 36);
 const Color kViolet = Color::RGB(167, 139, 250);
+const Color kRose = Color::RGB(251, 113, 133);
 const Color kSlateDim = Color::RGB(100, 116, 139);
 const Color kSlateMuted = Color::RGB(148, 163, 184);
 const Color kBorderInactive = Color::RGB(51, 65, 85);
+const Color kTabActiveBg = Color::RGB(14, 116, 144);
+const Color kTabInactiveBg = Color::RGB(30, 41, 59);
 
 std::string truncateMiddle(std::string_view text, std::size_t maxLen) {
     if (text.size() <= maxLen || maxLen < 6) {
@@ -29,6 +33,44 @@ std::string truncateMiddle(std::string_view text, std::size_t maxLen) {
     }
     const std::size_t tail = maxLen - 3;
     return "..." + std::string(text.substr(text.size() - tail));
+}
+
+Color fileIconColor(const ExplorerItem& item) {
+    if (item.kind == ExplorerKind::DbNote) return kViolet;
+    const auto ext = item.filePath.extension().string();
+    if (ext == ".md" || ext == ".markdown") return kSky;
+    if (ext == ".json") return kAmber;
+    if (ext == ".txt" || ext == ".note") return kEmerald;
+    return kSlateMuted;
+}
+
+std::string fileIconGlyph(const ExplorerItem& item) {
+    if (item.kind == ExplorerKind::DbNote) return "◆ ";
+    const auto ext = item.filePath.extension().string();
+    if (ext == ".md" || ext == ".markdown") return "◈ ";
+    if (ext == ".json") return "⬡ ";
+    return "▸ ";
+}
+
+Element renderTabBar(const WorkspaceViewState& state) {
+    if (state.tabs.empty()) {
+        return text("");
+    }
+    Elements tabEls;
+    for (const auto& tab : state.tabs) {
+        std::string label = " " + tab.title + (tab.modified ? " ●" : "") + " ";
+        Element el = text(label);
+        if (tab.active) {
+            el = el | bold | color(Color::White) | bgcolor(kTabActiveBg);
+        } else {
+            el = el | color(tab.modified ? kAmber : kSlateMuted) | bgcolor(kTabInactiveBg);
+        }
+        tabEls.push_back(std::move(el));
+        tabEls.push_back(text(" "));
+    }
+    tabEls.push_back(filler());
+    tabEls.push_back(text("gt/gT ") | color(kSlateDim));
+    return hbox(std::move(tabEls));
 }
 
 Element renderSidebar(const WorkspaceViewState& state) {
@@ -39,15 +81,16 @@ Element renderSidebar(const WorkspaceViewState& state) {
     rows.push_back(hbox({
         text("◈ EXPLORER") | bold | color(headerColor),
         filler(),
-        text(state.sidebarFocused ? "ACTIVE" : "Tab") | color(state.sidebarFocused ? kCyan : kSlateDim),
+        text(state.sidebarFocused ? "ACTIVE" : "Tab") |
+            color(state.sidebarFocused ? kEmerald : kSlateDim),
     }));
     rows.push_back(separatorStyled(LIGHT) | color(kBorderInactive));
 
     if (!state.workspaceDirLabel.empty()) {
-        rows.push_back(text("Dir: " + truncateMiddle(state.workspaceDirLabel, 24)) | color(kSlateMuted));
+        rows.push_back(text("⌂ " + truncateMiddle(state.workspaceDirLabel, 25)) | color(kSky));
     }
     if (!state.databasePathLabel.empty()) {
-        rows.push_back(text("DB:  " + truncateMiddle(state.databasePathLabel, 24)) | color(kSlateDim));
+        rows.push_back(text("◉ " + truncateMiddle(state.databasePathLabel, 25)) | color(kViolet));
     }
     rows.push_back(separatorStyled(LIGHT) | color(kBorderInactive));
 
@@ -69,12 +112,12 @@ Element renderSidebar(const WorkspaceViewState& state) {
                 const std::string sec = (item.kind == ExplorerKind::File)
                                             ? "▾ WORKSPACE FILES"
                                             : "▾ SQLITE NOTES";
-                rows.push_back(text(sec) | bold | color(kViolet));
+                rows.push_back(text(sec) | bold |
+                               color(item.kind == ExplorerKind::File ? kSky : kViolet));
             }
 
             const bool isSel = (i == selected);
-            const std::string prefix = item.active ? "● " : (isSel ? "▸ " : "  ");
-            std::string label = prefix + item.label;
+            std::string label = (item.active ? "● " : fileIconGlyph(item)) + item.label;
             if (label.size() > 28) {
                 label = label.substr(0, 25) + "...";
             }
@@ -85,9 +128,9 @@ Element renderSidebar(const WorkspaceViewState& state) {
             } else if (item.active) {
                 row = row | bold | color(kEmerald);
             } else if (isSel) {
-                row = row | color(kCyan);
+                row = row | bold | color(kCyan);
             } else {
-                row = row | color(Color::White);
+                row = row | color(fileIconColor(item));
             }
             rows.push_back(std::move(row));
         }
@@ -95,7 +138,7 @@ Element renderSidebar(const WorkspaceViewState& state) {
 
     rows.push_back(filler());
     rows.push_back(separatorStyled(LIGHT) | color(kBorderInactive));
-    rows.push_back(text("[n] New  [Enter] Open") | color(kSlateDim));
+    rows.push_back(text("[n] New  [Enter] Open Tab") | color(kSlateDim));
     rows.push_back(text("[d] Del  [Ctrl+B] Hide") | color(kSlateDim));
 
     return vbox(std::move(rows)) |
@@ -107,8 +150,8 @@ Element renderAiDrawer(const WorkspaceViewState& state) {
     Elements rows;
     rows.push_back(hbox({
         text("◈ REX AI & VOICE ") | bold | color(kViolet),
-        text("[" + state.aiProviderLabel + "]") | color(kCyan),
-        text("  Voice: " + state.voiceStatusLabel) | color(state.voiceActive ? kEmerald : kSlateMuted),
+        text("[" + state.aiProviderLabel + "]") | bold | color(kCyan),
+        text("  Voice: " + state.voiceStatusLabel) | color(state.voiceActive ? kEmerald : kAmber),
         filler(),
         text("[Enter: Ask | :voice speak | Esc: Close]") | color(kSlateDim),
     }));
@@ -134,7 +177,7 @@ Element renderAiDrawer(const WorkspaceViewState& state) {
                 if (i > 0) cited += ", ";
                 cited += state.aiCitedNotes[i];
             }
-            rows.push_back(text(cited) | color(kSlateMuted));
+            rows.push_back(text(cited) | color(kSky));
         }
     } else {
         rows.push_back(
@@ -191,12 +234,13 @@ Element renderListDrawer(const WorkspaceViewState& state) {
 
 Element renderHelpDrawer() {
     Elements rows{
-        text("◈ COMMANDS & SHORTCUTS") | bold | color(kCyan),
+        text("◈ TERMI-REX COMMANDS & SHORTCUTS") | bold | color(kCyan),
         separatorStyled(LIGHT) | color(kBorderInactive),
-        text("Explorer:   Tab (focus sidebar), Ctrl+B / :files (toggle), n (new note), d (delete), Enter (open)") | color(kSlateMuted),
-        text("Vim Edit:   h/j/k/l, 0/$, gg/G, :12 (goto line), i/a/A/o (insert), x (delete char), Esc") | color(kSlateMuted),
-        text("Files & DB: :w [path], :q, :wq, :q!, :new [title], :notes, :search <q> (/), :import, :export") | color(kSlateMuted),
-        text("AI & Voice: :ai [question], :voice [speak|auto|listen|off|on], :rex [pet|pause|roam|hide|show]") | color(kSlateMuted),
+        text("Tabs/Buffers: :e <file>, :bn/:bp (gt/gT), :bd (close), :ls (list tabs)") | color(kSky),
+        text("Explorer:     Tab (focus), Ctrl+B / :files (toggle), n (new), d (delete), Enter (open)") | color(kEmerald),
+        text("Vim Edit:     h/j/k/l, 0/$, gg/G, :12 (goto line), i/a/A/o, x, :w [path], :q/:wq/:q!") | color(kSlateMuted),
+        text("AI & Voice:   :ai [q], :voice [speak|auto|listen|off], :setup (wizard)") | color(kViolet),
+        text("T-Rex:        :rex [pet|roar|wave|hop|quote|pause|roam|hide|show]") | color(kAmber),
     };
     return vbox(std::move(rows)) | borderStyled(ROUNDED, kCyan);
 }
@@ -220,11 +264,11 @@ Element renderStatusBar(const WorkspaceViewState& state) {
         text(modeText) | bold | color(Color::Black) | bgcolor(modeBg),
         text(" " + state.statusMessage) | color(Color::White),
         filler(),
-        text("AI:" + state.aiProviderLabel) | color(state.aiProviderLabel == "off" ? kSlateDim : kViolet),
+        text("AI:" + state.aiProviderLabel) | color(state.aiProviderLabel == "off" ? kRose : kViolet),
         text(" │ ") | color(kBorderInactive),
-        text("VOICE:" + state.voiceStatusLabel) | color(state.voiceActive ? kEmerald : kSlateMuted),
+        text("VOICE:" + state.voiceStatusLabel) | color(state.voiceActive ? kEmerald : kSky),
         text(" │ ") | color(kBorderInactive),
-        text("Tab:Files  :ai  :voice  :help") | color(kSlateDim),
+        text("gt/gT:Tabs  Tab:Files  :setup  :help") | color(kSlateDim),
     });
 }
 
@@ -286,6 +330,7 @@ Element renderWorkspaceView(Element body, const WorkspaceViewState& state) {
 
     const std::string meta = "Ln " + std::to_string(state.line) +
                              ", Col " + std::to_string(state.column) +
+                             " │ Tabs:" + std::to_string(std::max<std::size_t>(1, state.tabs.size())) +
                              " │ DB:" + std::to_string(state.noteCount);
 
     Element editorHeader = hbox({
@@ -294,11 +339,17 @@ Element renderWorkspaceView(Element body, const WorkspaceViewState& state) {
         text(meta) | color(kSlateMuted),
     });
 
-    Element editorPane = vbox({
-        std::move(editorHeader),
-        separatorStyled(LIGHT) | color(kBorderInactive),
-        std::move(body) | flex,
-    }) | borderStyled(ROUNDED, editorBorder) | flex;
+    Elements editorInner;
+    editorInner.push_back(std::move(editorHeader));
+    if (!state.tabs.empty()) {
+        editorInner.push_back(renderTabBar(state));
+    }
+    editorInner.push_back(separatorStyled(LIGHT) | color(kBorderInactive));
+    editorInner.push_back(std::move(body) | flex);
+
+    Element editorPane = vbox(std::move(editorInner)) |
+                         borderStyled(ROUNDED, editorBorder) |
+                         flex;
 
     if (state.showSidebar) {
         layout.push_back(hbox({

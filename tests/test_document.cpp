@@ -4,6 +4,7 @@
 #include <fstream>
 #include <string>
 
+#include "document/buffer_manager.hpp"
 #include "document/document.hpp"
 #include "document/note_store.hpp"
 
@@ -133,4 +134,28 @@ TEST(note_store_import_export_and_relevance) {
 
     fs::remove(src);
     fs::remove(dst);
+}
+
+TEST(buffer_manager_handles_multiple_open_tabs) {
+    BufferManager bm;
+    const int id1 = bm.addBuffer("alpha.txt", "hello", fs::path("alpha.txt"));
+    const int id2 = bm.addBuffer("beta.md", "world", fs::path("beta.md"), 42);
+    EXPECT_EQ(bm.size(), 2u);
+    EXPECT_EQ(bm.active().id, id2);
+    EXPECT_TRUE(bm.focusByFilePath(fs::path("alpha.txt")));
+    EXPECT_EQ(bm.active().id, id1);
+
+    bm.active().content = "hello modified";
+    EXPECT_TRUE(bm.hasUnsavedBuffers());
+    EXPECT_FALSE(bm.closeActive(false));
+
+    bm.next();
+    EXPECT_EQ(bm.active().id, id2);
+    bm.prev();
+    EXPECT_EQ(bm.active().id, id1);
+
+    EXPECT_TRUE(bm.closeById(id1, true));
+    EXPECT_EQ(bm.size(), 1u);
+    EXPECT_EQ(bm.active().id, id2);
+    EXPECT_FALSE(bm.hasUnsavedBuffers());
 }

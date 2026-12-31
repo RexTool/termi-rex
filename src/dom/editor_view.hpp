@@ -20,6 +20,13 @@ struct DrawerItem {
     std::string detail;
 };
 
+struct TabItem {
+    int id = 0;
+    std::string title;
+    bool active = false;
+    bool modified = false;
+};
+
 enum class ExplorerKind {
     File,
     DbNote,
@@ -54,6 +61,9 @@ struct WorkspaceViewState {
     std::string aiProviderLabel = "off";
     std::string voiceStatusLabel = "ready";
     bool voiceActive = false;
+
+    // Multi-file open buffer tabs
+    std::vector<TabItem> tabs;
 
     // Left VS Code-style Explorer sidebar
     bool showSidebar = true;

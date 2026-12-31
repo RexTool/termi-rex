@@ -3,9 +3,12 @@
 #include <cstdlib>
 #include <filesystem>
 
+#include <sstream>
+
 #include "core/command_parser.hpp"
 #include "core/config.hpp"
 #include "core/json.hpp"
+#include "core/setup_wizard.hpp"
 
 namespace fs = std::filesystem;
 using namespace termi_rex::core;
@@ -136,7 +139,56 @@ TEST(command_parser_builtins_goto_and_aliases) {
         EXPECT_EQ(cmd.action, CommandAction::Sidebar);
     }
     {
+        auto cmd = parser.parse("bn");
+        EXPECT_EQ(cmd.action, CommandAction::BufferNext);
+    }
+    {
+        auto cmd = parser.parse("bp");
+        EXPECT_EQ(cmd.action, CommandAction::BufferPrev);
+    }
+    {
+        auto cmd = parser.parse("bd!");
+        EXPECT_EQ(cmd.action, CommandAction::BufferClose);
+    }
+    {
+        auto cmd = parser.parse("buffers");
+        EXPECT_EQ(cmd.action, CommandAction::BufferList);
+    }
+    {
+        auto cmd = parser.parse("setup");
+        EXPECT_EQ(cmd.action, CommandAction::Setup);
+    }
+    {
         auto cmd = parser.parse("nonexistent");
         EXPECT_EQ(cmd.action, CommandAction::Unknown);
     }
+}
+
+TEST(setup_wizard_saves_user_choices) {
+    const fs::path dbDir = fs::temp_directory_path() / "termi_rex_wizard_db";
+    const fs::path cfgPath = fs::temp_directory_path() / "termi_rex_wizard_cfg.json";
+    fs::remove(cfgPath);
+
+    std::istringstream input(
+        dbDir.string() + "\n"   // db path (appends notes.db)
+        "y\n"                   // show sidebar
+        "2\n"                   // ollama
+        "\n"                    // default endpoint
+        "llama3.2\n"            // model
+        "y\n"                   // enable voice
+        "y\n"                   // auto-speak
+        "y\n"                   // enable mascot
+        "Rexy\n"                // mascot name
+        "dino\n");              // style
+    std::ostringstream output;
+
+    AppConfig cfg = runSetupWizard(AppConfig::defaults(), cfgPath, input, output, false);
+    EXPECT_TRUE(cfg.ai.enabled);
+    EXPECT_EQ(cfg.ai.provider, std::string("ollama"));
+    EXPECT_EQ(cfg.ai.model, std::string("llama3.2"));
+    EXPECT_TRUE(cfg.voice.autoSpeak);
+    EXPECT_EQ(cfg.mascot.name, std::string("Rexy"));
+    EXPECT_TRUE(cfg.databasePath.ends_with("notes.db"));
+    EXPECT_TRUE(fs::exists(cfgPath));
+    fs::remove(cfgPath);
 }

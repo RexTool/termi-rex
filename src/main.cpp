@@ -24,6 +24,8 @@
 #include "component/mascot.hpp"
 #include "core/command_parser.hpp"
 #include "core/config.hpp"
+#include "core/setup_wizard.hpp"
+#include "document/buffer_manager.hpp"
 #include "document/document.hpp"
 #include "document/note_store.hpp"
 #include "dom/editor_view.hpp"
@@ -37,6 +39,7 @@ struct CliOptions {
     std::optional<std::string> dbPath;
     std::optional<std::string> configPath;
     std::optional<std::string> noteSelector;
+    bool runSetup = false;
     bool showHelp = false;
 };
 
@@ -44,6 +47,7 @@ void printUsage(const char* argv0) {
     std::cout
         << "Usage: " << argv0 << " [options] [file]\n"
         << "Options:\n"
+        << "  --setup           Run interactive first-time setup wizard\n"
         << "  --db <path>       Path to SQLite notes database\n"
         << "  --config <path>   Path to JSON configuration file\n"
         << "  --note <id|title> Open a note directly from SQLite\n"
@@ -56,6 +60,10 @@ bool parseCli(int argc, char* argv[], CliOptions& opts, std::string& error) {
         if (arg == "-h" || arg == "--help") {
             opts.showHelp = true;
             return true;
+        }
+        if (arg == "--setup") {
+            opts.runSetup = true;
+            continue;
         }
         if (arg == "--db" || arg == "--config" || arg == "--note") {
             if (i + 1 >= argc) {
@@ -106,10 +114,19 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 
-    auto config = termi_rex::core::AppConfig::loadDefaultOrFallback(
-        cli.configPath ? fs::path(*cli.configPath) : fs::path{});
+    const fs::path explicitCfg = cli.configPath ? fs::path(*cli.configPath) : fs::path{};
+    auto config = termi_rex::core::AppConfig::loadDefaultOrFallback(explicitCfg);
     if (cli.dbPath.has_value()) {
         config.databasePath = *cli.dbPath;
+    }
+
+    if (cli.runSetup || termi_rex::core::shouldRunFirstTimeSetup(explicitCfg)) {
+        const fs::path saveTarget =
+            explicitCfg.empty() ? termi_rex::core::AppConfig::defaultConfigPath() : explicitCfg;
+        config = termi_rex::core::runSetupWizard(config, saveTarget);
+        if (cli.dbPath.has_value()) {
+            config.databasePath = *cli.dbPath;
+        }
     }
 
     termi_rex::document::NoteStore store;
@@ -165,13 +182,38 @@ int main(int argc, char* argv[]) {
     termi_rex::core::CommandParser commandParser(config.commandAliases);
     termi_rex::component::MascotController mascot(config.mascot);
 
-    std::string statusMessage = "Tab:Explorer  :ai  :voice  :help";
+    std::string statusMessage = "gt/gT:Tabs  Tab:Explorer  :ai  :voice  :help";
     bool insertMode = false;
     bool pendingG = false;
     int cursorPos = 0;
     std::optional<std::string> commandText;
     std::vector<std::string> commandHistory;
     int historyIndex = -1;
+
+    termi_rex::document::BufferManager bufferManager;
+    bufferManager.addBuffer(activeTitle, note, activeFilePath, activeNoteId);
+
+    auto stashActiveBuffer = [&]() {
+        if (bufferManager.empty()) return;
+        auto& buf = bufferManager.active();
+        buf.title = activeTitle;
+        buf.content = note;
+        buf.originalContent = originalNote;
+        buf.filePath = activeFilePath;
+        buf.noteId = activeNoteId;
+        buf.cursorPos = cursorPos;
+    };
+
+    auto applyActiveBuffer = [&]() {
+        if (bufferManager.empty()) return;
+        const auto& buf = bufferManager.active();
+        activeTitle = buf.title;
+        note = buf.content;
+        originalNote = buf.originalContent;
+        activeFilePath = buf.filePath;
+        activeNoteId = buf.noteId;
+        cursorPos = std::clamp(buf.cursorPos, 0, static_cast<int>(note.size()));
+    };
 
     WorkspaceViewState viewState;
     viewState.showSidebar = config.showSidebar;
@@ -350,44 +392,54 @@ int main(int argc, char* argv[]) {
     };
 
     auto loadDbNote = [&](const termi_rex::document::Note& loaded) {
-        activeNoteId = loaded.id;
-        activeTitle = loaded.title;
-        activeFilePath = loaded.sourcePath.empty()
-                             ? std::nullopt
-                             : std::optional<fs::path>(loaded.sourcePath);
-        note = loaded.content;
-        originalNote = note;
-        cursorPos = 0;
+        stashActiveBuffer();
+        if (bufferManager.focusByNoteId(loaded.id)) {
+            applyActiveBuffer();
+        } else {
+            bufferManager.addBuffer(
+                loaded.title,
+                loaded.content,
+                loaded.sourcePath.empty() ? std::nullopt : std::optional<fs::path>(loaded.sourcePath),
+                loaded.id);
+            applyActiveBuffer();
+        }
         insertMode = false;
         viewState.drawer = ActiveDrawer::None;
         viewState.sidebarFocused = false;
         refreshExplorer();
-        statusMessage = "opened #" + std::to_string(loaded.id) + " (" + loaded.title + ")";
+        statusMessage = "tab #" + std::to_string(bufferManager.active().id) + ": " + loaded.title;
     };
 
     auto openFileBuffer = [&](const fs::path& fp) {
+        stashActiveBuffer();
+        if (bufferManager.focusByFilePath(fp)) {
+            applyActiveBuffer();
+            insertMode = false;
+            viewState.drawer = ActiveDrawer::None;
+            viewState.sidebarFocused = false;
+            refreshExplorer();
+            statusMessage = "switched to " + activeTitle;
+            return;
+        }
         NoteFile nf(fp);
         std::string loadedText;
         if (!nf.load(loadedText)) {
             statusMessage = "could not open " + fp.string();
             return;
         }
-        activeFilePath = fp;
-        activeTitle = fp.filename().string();
-        activeNoteId.reset();
+        std::optional<std::int64_t> dbId;
         if (store.isOpen()) {
             if (auto existing = store.findBySourcePath(fp.string()); existing && *existing) {
-                activeNoteId = (*existing)->id;
+                dbId = (*existing)->id;
             }
         }
-        note = std::move(loadedText);
-        originalNote = note;
-        cursorPos = 0;
+        bufferManager.addBuffer(fp.filename().string(), std::move(loadedText), fp, dbId);
+        applyActiveBuffer();
         insertMode = false;
         viewState.drawer = ActiveDrawer::None;
         viewState.sidebarFocused = false;
         refreshExplorer();
-        statusMessage = "opened " + activeTitle;
+        statusMessage = "opened tab: " + activeTitle;
     };
 
     auto openNotesDrawer = [&](const std::string& query, bool isSearch) {
@@ -493,10 +545,11 @@ int main(int argc, char* argv[]) {
             }
 
             case termi_rex::core::CommandAction::Quit:
-                if (note == originalNote) {
+                stashActiveBuffer();
+                if (!bufferManager.hasUnsavedBuffers()) {
                     screen.Exit();
                 } else {
-                    statusMessage = "unsaved changes - use :wq to save or :q! to discard";
+                    statusMessage = "unsaved changes - use :w / :wq or :q! to discard";
                 }
                 break;
 
@@ -515,41 +568,39 @@ int main(int argc, char* argv[]) {
                 break;
 
             case termi_rex::core::CommandAction::NewNote: {
-                if (note != originalNote) {
-                    statusMessage = "unsaved changes - save with :w or discard with :q!";
-                    break;
-                }
+                stashActiveBuffer();
                 const std::string title = cmd.argument.empty() ? "Untitled Note" : cmd.argument;
                 if (store.isOpen()) {
                     if (auto created = store.createNote(title, "")) {
                         loadDbNote(*created);
-                        statusMessage = "created note #" + std::to_string(created->id);
+                        statusMessage = "new tab #" + std::to_string(created->id) + ": " + title;
                     } else {
                         statusMessage = "new failed: " + created.error();
                     }
                 } else {
-                    activeNoteId.reset();
-                    activeFilePath.reset();
-                    activeTitle = title;
-                    note.clear();
-                    originalNote.clear();
-                    cursorPos = 0;
-                    statusMessage = "new buffer: " + title;
+                    bufferManager.addBuffer(title, "");
+                    applyActiveBuffer();
+                    refreshExplorer();
+                    statusMessage = "new tab: " + title;
                 }
                 break;
             }
 
             case termi_rex::core::CommandAction::OpenNote: {
-                if (note != originalNote) {
-                    statusMessage = "unsaved changes - save with :w or discard with :q!";
-                    break;
-                }
                 if (cmd.argument.empty()) {
                     openNotesDrawer("", false);
                     break;
                 }
+                // Check if argument is an existing file path or has a file extension.
+                std::error_code ec;
+                const fs::path maybePath(cmd.argument);
+                if (fs::exists(maybePath, ec) || maybePath.has_extension() ||
+                    cmd.argument.find('/') != std::string::npos) {
+                    openFileBuffer(maybePath);
+                    break;
+                }
                 if (!store.isOpen()) {
-                    statusMessage = "SQLite store is unavailable";
+                    openFileBuffer(maybePath);
                     break;
                 }
                 std::optional<termi_rex::document::Note> found;
@@ -562,7 +613,7 @@ int main(int argc, char* argv[]) {
                 if (found) {
                     loadDbNote(*found);
                 } else {
-                    statusMessage = "note not found: " + cmd.argument;
+                    statusMessage = "not found: " + cmd.argument;
                 }
                 break;
             }
@@ -714,11 +765,73 @@ int main(int argc, char* argv[]) {
                 break;
             }
 
+            case termi_rex::core::CommandAction::BufferNext:
+                stashActiveBuffer();
+                bufferManager.next();
+                applyActiveBuffer();
+                refreshExplorer();
+                statusMessage = "tab: " + activeTitle;
+                break;
+
+            case termi_rex::core::CommandAction::BufferPrev:
+                stashActiveBuffer();
+                bufferManager.prev();
+                applyActiveBuffer();
+                refreshExplorer();
+                statusMessage = "tab: " + activeTitle;
+                break;
+
+            case termi_rex::core::CommandAction::BufferClose: {
+                stashActiveBuffer();
+                const bool force = (cmd.name == "bd!");
+                if (bufferManager.size() <= 1) {
+                    statusMessage = "cannot close the last tab (use :q)";
+                    break;
+                }
+                if (!bufferManager.closeActive(force)) {
+                    statusMessage = "unsaved changes - use :w or :bd! to force close";
+                    break;
+                }
+                applyActiveBuffer();
+                refreshExplorer();
+                statusMessage = "closed tab (now: " + activeTitle + ")";
+                break;
+            }
+
+            case termi_rex::core::CommandAction::BufferList: {
+                stashActiveBuffer();
+                std::string list = "Tabs: ";
+                for (std::size_t i = 0; i < bufferManager.buffers().size(); ++i) {
+                    const auto& b = bufferManager.buffers()[i];
+                    if (i > 0) list += " | ";
+                    if (i == bufferManager.activeIndex()) list += "*";
+                    list += b.title + (b.isModified() ? "[+]" : "");
+                }
+                statusMessage = std::move(list);
+                break;
+            }
+
+            case termi_rex::core::CommandAction::Setup:
+                statusMessage = "Run `termi-rex --setup` in your shell to launch the setup wizard.";
+                break;
+
             case termi_rex::core::CommandAction::Mascot: {
                 const std::string sub = cmd.tokens.empty() ? "pet" : cmd.tokens[0];
                 if (sub == "pet") {
                     mascot.pet();
                     statusMessage = "you pet " + mascot.name();
+                } else if (sub == "roar") {
+                    mascot.roar();
+                    statusMessage = mascot.name() + " roars!";
+                } else if (sub == "wave" || sub == "hi") {
+                    mascot.wave();
+                    statusMessage = mascot.name() + " waves!";
+                } else if (sub == "hop" || sub == "jump") {
+                    mascot.hop(1.0);
+                    statusMessage = mascot.name() + " hops!";
+                } else if (sub == "quote" || sub == "qotd") {
+                    mascot.showQuoteOfTheDay();
+                    statusMessage = "Quote of the day";
                 } else if (sub == "pause" || sub == "sleep") {
                     mascot.pause();
                     statusMessage = mascot.name() + " is resting";
@@ -734,7 +847,7 @@ int main(int argc, char* argv[]) {
                     mascotVisible.store(true);
                     statusMessage = mascot.name() + " visible";
                 } else {
-                    mascot.say(cmd.argument, 16);
+                    mascot.say(cmd.argument, 24);
                     statusMessage = mascot.name() + " speaks";
                 }
                 break;
@@ -992,10 +1105,6 @@ int main(int argc, char* argv[]) {
                 return true;
             }
             if (event == ftxui::Event::Return && !viewState.explorerItems.empty()) {
-                if (note != originalNote) {
-                    statusMessage = "unsaved changes - save with :w or discard with :q!";
-                    return true;
-                }
                 const auto& sel =
                     viewState.explorerItems[static_cast<std::size_t>(viewState.explorerSelected)];
                 if (sel.kind == ExplorerKind::File) {
@@ -1029,6 +1138,24 @@ int main(int argc, char* argv[]) {
             } else {
                 pendingG = true;
             }
+            return true;
+        }
+        if (pendingG && event == ftxui::Event::t) {
+            pendingG = false;
+            stashActiveBuffer();
+            bufferManager.next();
+            applyActiveBuffer();
+            refreshExplorer();
+            statusMessage = "tab: " + activeTitle;
+            return true;
+        }
+        if (pendingG && event == ftxui::Event::T) {
+            pendingG = false;
+            stashActiveBuffer();
+            bufferManager.prev();
+            applyActiveBuffer();
+            refreshExplorer();
+            statusMessage = "tab: " + activeTitle;
             return true;
         }
         pendingG = false;
@@ -1084,6 +1211,17 @@ int main(int argc, char* argv[]) {
         viewState.voiceStatusLabel = voiceService.statusLabel();
         viewState.voiceActive = (voiceService.state() == termi_rex::ai::VoiceState::Speaking ||
                                  voiceService.state() == termi_rex::ai::VoiceState::Listening);
+        viewState.tabs.clear();
+        for (std::size_t i = 0; i < bufferManager.buffers().size(); ++i) {
+            const auto& b = bufferManager.buffers()[i];
+            const bool isActive = (i == bufferManager.activeIndex());
+            viewState.tabs.push_back(TabItem{
+                b.id,
+                isActive ? activeTitle : b.title,
+                isActive,
+                isActive ? (note != originalNote) : b.isModified(),
+            });
+        }
         viewState.mascotHeader = mascot.isVisible() ? mascot.render(termWidth) : nullptr;
         viewState.aiInputElement = viewState.aiInputFocused ? aiInput->Render() : nullptr;
 
