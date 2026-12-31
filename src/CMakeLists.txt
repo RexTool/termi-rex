@@ -57,6 +57,7 @@ endif()
 
 add_executable(app main.cpp)
 target_link_libraries(app PRIVATE termi_rex_core)
+target_compile_definitions(app PRIVATE TERMI_REX_VERSION="${PROJECT_VERSION}")
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(termi_rex_core PRIVATE -Wall -Wextra -Wpedantic)

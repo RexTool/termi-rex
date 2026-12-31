@@ -161,6 +161,32 @@ make clean
 
 ---
 
+## Update & Switch Versions
+
+Check your installed version:
+```sh
+termi-rex --version
+```
+
+**macOS & Linux:**
+```sh
+# List available versions
+curl -fsSL https://raw.githubusercontent.com/RexTool/termi-rex/main/scripts/update.sh | bash -s -- --list
+
+# Update to the latest release
+curl -fsSL https://raw.githubusercontent.com/RexTool/termi-rex/main/scripts/update.sh | bash
+
+# Switch to a specific version
+curl -fsSL https://raw.githubusercontent.com/RexTool/termi-rex/main/scripts/update.sh | bash -s -- v1.0.0
+```
+
+**Windows (PowerShell):**
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\update.ps1 -Version v1.0.0
+```
+
+---
+
 ## Uninstall
 
 Removes Termi-Rex and asks before deleting your config or saved notes.

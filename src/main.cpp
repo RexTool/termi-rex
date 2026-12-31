@@ -40,6 +40,7 @@ struct CliOptions {
     std::optional<std::string> configPath;
     std::optional<std::string> noteSelector;
     bool runSetup = false;
+    bool showVersion = false;
     bool showHelp = false;
 };
 
@@ -48,6 +49,7 @@ void printUsage(const char* argv0) {
         << "Usage: " << argv0 << " [options] [file]\n"
         << "Options:\n"
         << "  --setup           Run interactive first-time setup wizard\n"
+        << "  -v, --version     Show version number\n"
         << "  --db <path>       Path to SQLite notes database\n"
         << "  --config <path>   Path to JSON configuration file\n"
         << "  --note <id|title> Open a note directly from SQLite\n"
@@ -59,6 +61,10 @@ bool parseCli(int argc, char* argv[], CliOptions& opts, std::string& error) {
         const std::string arg = argv[i];
         if (arg == "-h" || arg == "--help") {
             opts.showHelp = true;
+            return true;
+        }
+        if (arg == "-v" || arg == "--version") {
+            opts.showVersion = true;
             return true;
         }
         if (arg == "--setup") {
@@ -111,6 +117,14 @@ int main(int argc, char* argv[]) {
     }
     if (cli.showHelp) {
         printUsage(argv[0]);
+        return 0;
+    }
+    if (cli.showVersion) {
+#ifdef TERMI_REX_VERSION
+        std::cout << "termi-rex " << TERMI_REX_VERSION << '\n';
+#else
+        std::cout << "termi-rex dev\n";
+#endif
         return 0;
     }
 
