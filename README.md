@@ -158,3 +158,19 @@ Clean generated build files:
 ```sh
 make clean
 ```
+
+---
+
+## Uninstall
+
+Removes Termi-Rex and asks before deleting your config or saved notes.
+
+**macOS & Linux:**
+```sh
+curl -fsSL https://raw.githubusercontent.com/RexTool/termi-rex/main/scripts/uninstall.sh | bash
+```
+
+**Windows (PowerShell):**
+```powershell
+iwr -useb https://raw.githubusercontent.com/RexTool/termi-rex/main/scripts/uninstall.ps1 -OutFile uninstall-termi-rex.ps1; powershell -ExecutionPolicy Bypass -File .\uninstall-termi-rex.ps1
+```
