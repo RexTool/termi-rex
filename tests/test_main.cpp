@@ -10,13 +10,14 @@ int main() {
         try {
             tc.fn();
             ++passed;
+            std::cout << "[PASS] " << tc.name << '\n';
         } catch (const std::exception& ex) {
             ++failed;
             std::cerr << "[FAIL] " << tc.name << ": " << ex.what() << '\n';
         }
     }
 
-    std::cout << "Ran " << (passed + failed) << " tests: "
+    std::cout << "\nRan " << (passed + failed) << " tests: "
               << passed << " passed, " << failed << " failed.\n";
     return failed == 0 ? 0 : 1;
 }

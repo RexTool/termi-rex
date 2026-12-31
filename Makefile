@@ -28,7 +28,7 @@ run:
 
 test:
 	cmake --build build --parallel
-	ctest --test-dir build --output-on-failure
+	ctest --test-dir build --output-on-failure --verbose
 
 clean:
 	cmake -E rm -rf build

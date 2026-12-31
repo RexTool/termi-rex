@@ -169,12 +169,20 @@ TEST(setup_wizard_saves_user_choices) {
     const fs::path cfgPath = fs::temp_directory_path() / "termi_rex_wizard_cfg.json";
     fs::remove(cfgPath);
 
+    DetectedLocalAi detected;
+    detected.hasOllama = true;
+    detected.ollamaModels = parseOllamaListOutput(
+        "NAME             ID              SIZE      MODIFIED\n"
+        "qwen3.5:4b       d8b0f5e9760c    3.3 GB    2 months ago\n"
+        "gemma3:latest    a2af6cc3eb7f    3.3 GB    5 months ago\n");
+    EXPECT_EQ(detected.ollamaModels.size(), 2u);
+    EXPECT_EQ(detected.ollamaModels[0], std::string("qwen3.5:4b"));
+
     std::istringstream input(
         dbDir.string() + "\n"   // db path (appends notes.db)
         "y\n"                   // show sidebar
         "2\n"                   // ollama
-        "\n"                    // default endpoint
-        "llama3.2\n"            // model
+        "1\n"                   // pick first detected model (qwen3.5:4b)
         "y\n"                   // enable voice
         "y\n"                   // auto-speak
         "y\n"                   // enable mascot
@@ -182,10 +190,10 @@ TEST(setup_wizard_saves_user_choices) {
         "dino\n");              // style
     std::ostringstream output;
 
-    AppConfig cfg = runSetupWizard(AppConfig::defaults(), cfgPath, input, output, false);
+    AppConfig cfg = runSetupWizard(AppConfig::defaults(), cfgPath, input, output, false, &detected);
     EXPECT_TRUE(cfg.ai.enabled);
     EXPECT_EQ(cfg.ai.provider, std::string("ollama"));
-    EXPECT_EQ(cfg.ai.model, std::string("llama3.2"));
+    EXPECT_EQ(cfg.ai.model, std::string("qwen3.5:4b"));
     EXPECT_TRUE(cfg.voice.autoSpeak);
     EXPECT_EQ(cfg.mascot.name, std::string("Rexy"));
     EXPECT_TRUE(cfg.databasePath.ends_with("notes.db"));

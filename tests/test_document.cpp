@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 
 #include "document/buffer_manager.hpp"
 #include "document/document.hpp"
@@ -158,4 +159,25 @@ TEST(buffer_manager_handles_multiple_open_tabs) {
     EXPECT_EQ(bm.size(), 1u);
     EXPECT_EQ(bm.active().id, id2);
     EXPECT_FALSE(bm.hasUnsavedBuffers());
+}
+
+TEST(note_store_is_thread_safe_under_concurrent_reads_and_writes) {
+    NoteStore store;
+    EXPECT_TRUE(store.openInMemory().has_value());
+    EXPECT_TRUE(store.createNote("Seed", "SQLite concurrency test note").has_value());
+
+    std::thread reader([&] {
+        for (int i = 0; i < 60; ++i) {
+            (void)store.countNotes();
+            (void)store.retrieveRelevantNotes("concurrency", 3);
+        }
+    });
+    std::thread writer([&] {
+        for (int i = 0; i < 30; ++i) {
+            (void)store.createNote("Note " + std::to_string(i), "content " + std::to_string(i));
+        }
+    });
+    reader.join();
+    writer.join();
+    EXPECT_EQ(store.countNotes(), 31);
 }
