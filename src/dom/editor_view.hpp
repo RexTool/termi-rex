@@ -7,6 +7,7 @@
 #define EDITOR_VIEW_HPP
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -17,6 +18,20 @@ struct DrawerItem {
     std::int64_t id = 0;
     std::string title;
     std::string detail;
+};
+
+enum class ExplorerKind {
+    File,
+    DbNote,
+};
+
+struct ExplorerItem {
+    ExplorerKind kind = ExplorerKind::File;
+    std::int64_t noteId = 0;
+    std::filesystem::path filePath;
+    std::string label;
+    std::string subtitle;
+    bool active = false;
 };
 
 enum class ActiveDrawer {
@@ -37,11 +52,21 @@ struct WorkspaceViewState {
     int column = 1;
     int noteCount = 0;
     std::string aiProviderLabel = "off";
+    std::string voiceStatusLabel = "ready";
+    bool voiceActive = false;
+
+    // Left VS Code-style Explorer sidebar
+    bool showSidebar = true;
+    bool sidebarFocused = false;
+    std::string workspaceDirLabel;
+    std::string databasePathLabel;
+    std::vector<ExplorerItem> explorerItems;
+    int explorerSelected = 0;
 
     ftxui::Element mascotHeader;
     ActiveDrawer drawer = ActiveDrawer::None;
 
-    // AI drawer state
+    // AI / Voice drawer state
     std::string aiQuestion;
     std::string aiAnswer;
     std::vector<std::string> aiCitedNotes;

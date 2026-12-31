@@ -137,6 +137,8 @@ void MascotController::setSpeaking(bool speaking) {
     if (speaking) {
         if (config_.enabled) {
             mood_ = MascotMood::Speaking;
+            speech_.clear();
+            speechTicksRemaining_ = 0;
             hop(0.5);
         }
     } else if (mood_ == MascotMood::Speaking) {

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -18,6 +19,7 @@
 
 #include "ai/note_ai_service.hpp"
 #include "ai/providers.hpp"
+#include "ai/voice_service.hpp"
 #include "component/editor_buffer.hpp"
 #include "component/mascot.hpp"
 #include "core/command_parser.hpp"
@@ -159,10 +161,11 @@ int main(int argc, char* argv[]) {
 
     auto provider = termi_rex::ai::createConfiguredProvider(config.ai);
     termi_rex::ai::NoteAiService aiService(store, config.ai, std::move(provider));
+    termi_rex::ai::VoiceService voiceService(config.voice);
     termi_rex::core::CommandParser commandParser(config.commandAliases);
     termi_rex::component::MascotController mascot(config.mascot);
 
-    std::string statusMessage = "Type :help for commands";
+    std::string statusMessage = "Tab:Explorer  :ai  :voice  :help";
     bool insertMode = false;
     bool pendingG = false;
     int cursorPos = 0;
@@ -171,11 +174,15 @@ int main(int argc, char* argv[]) {
     int historyIndex = -1;
 
     WorkspaceViewState viewState;
+    viewState.showSidebar = config.showSidebar;
     viewState.aiProviderLabel = aiService.isEnabled() ? aiService.providerName() : "off";
+    viewState.voiceStatusLabel = voiceService.statusLabel();
     std::string aiDraftQuestion;
 
     std::mutex aiMutex;
     std::optional<std::expected<termi_rex::ai::AiResponse, std::string>> pendingAiResult;
+    std::optional<std::expected<void, std::string>> pendingVoiceSpeakResult;
+    std::optional<std::expected<std::string, std::string>> pendingVoiceListenResult;
     std::atomic<bool> mascotVisible{mascot.isVisible()};
     std::atomic<bool> mascotTickPending{false};
 
@@ -190,6 +197,87 @@ int main(int argc, char* argv[]) {
     ftxui::InputOption aiInputOpts;
     aiInputOpts.multiline = false;
     auto aiInput = ftxui::Input(&aiDraftQuestion, "Ask Rex about your notes...", aiInputOpts);
+
+    auto refreshExplorer = [&]() {
+        std::error_code ec;
+        const fs::path cwd = fs::current_path(ec);
+        viewState.workspaceDirLabel = ec ? "." : cwd.string();
+        viewState.databasePathLabel = config.databasePath;
+        viewState.explorerItems.clear();
+
+        std::vector<fs::path> files;
+        if (!ec) {
+            for (const auto& entry : fs::directory_iterator(cwd, ec)) {
+                if (!entry.is_regular_file(ec)) continue;
+                const std::string fname = entry.path().filename().string();
+                if (fname.empty() || fname.front() == '.') continue;
+                const std::string ext = entry.path().extension().string();
+                if (ext == ".txt" || ext == ".md" || ext == ".markdown" ||
+                    ext == ".note" || ext == ".json" || ext == ".log" ||
+                    (activeFilePath && entry.path().filename() == activeFilePath->filename())) {
+                    files.push_back(entry.path());
+                }
+            }
+            std::sort(files.begin(), files.end());
+        }
+
+        for (const auto& fp : files) {
+            const bool isCur = activeFilePath.has_value() &&
+                               fp.filename() == activeFilePath->filename();
+            viewState.explorerItems.push_back(ExplorerItem{
+                ExplorerKind::File,
+                0,
+                fp,
+                fp.filename().string(),
+                "file",
+                isCur,
+            });
+        }
+
+        if (store.isOpen()) {
+            if (auto notes = store.listNotes(50, 0)) {
+                for (const auto& item : *notes) {
+                    const bool isCur = activeNoteId.has_value() && *activeNoteId == item.id;
+                    viewState.explorerItems.push_back(ExplorerItem{
+                        ExplorerKind::DbNote,
+                        item.id,
+                        {},
+                        "#" + std::to_string(item.id) + " " + item.title,
+                        item.preview,
+                        isCur,
+                    });
+                }
+            }
+        }
+
+        if (viewState.explorerItems.empty()) {
+            viewState.explorerSelected = 0;
+        } else {
+            viewState.explorerSelected = std::clamp(
+                viewState.explorerSelected,
+                0,
+                static_cast<int>(viewState.explorerItems.size()) - 1);
+        }
+    };
+    refreshExplorer();
+
+    auto triggerVoiceSpeak = [&](std::string textToSpeak) {
+        if (textToSpeak.empty()) {
+            statusMessage = "nothing to speak";
+            return;
+        }
+        mascot.setSpeaking(true);
+        statusMessage = "speaking...";
+        voiceService.speakAsync(
+            std::move(textToSpeak),
+            [&](std::expected<void, std::string> res) {
+                {
+                    std::lock_guard lock(aiMutex);
+                    pendingVoiceSpeakResult = std::move(res);
+                }
+                screen.PostEvent(ftxui::Event::Custom);
+            });
+    };
 
     auto syncNoteToDb = [&](std::string_view title, std::string_view body, std::string_view sourcePath) {
         if (!store.isOpen()) return;
@@ -272,7 +360,34 @@ int main(int argc, char* argv[]) {
         cursorPos = 0;
         insertMode = false;
         viewState.drawer = ActiveDrawer::None;
+        viewState.sidebarFocused = false;
+        refreshExplorer();
         statusMessage = "opened #" + std::to_string(loaded.id) + " (" + loaded.title + ")";
+    };
+
+    auto openFileBuffer = [&](const fs::path& fp) {
+        NoteFile nf(fp);
+        std::string loadedText;
+        if (!nf.load(loadedText)) {
+            statusMessage = "could not open " + fp.string();
+            return;
+        }
+        activeFilePath = fp;
+        activeTitle = fp.filename().string();
+        activeNoteId.reset();
+        if (store.isOpen()) {
+            if (auto existing = store.findBySourcePath(fp.string()); existing && *existing) {
+                activeNoteId = (*existing)->id;
+            }
+        }
+        note = std::move(loadedText);
+        originalNote = note;
+        cursorPos = 0;
+        insertMode = false;
+        viewState.drawer = ActiveDrawer::None;
+        viewState.sidebarFocused = false;
+        refreshExplorer();
+        statusMessage = "opened " + activeTitle;
     };
 
     auto openNotesDrawer = [&](const std::string& query, bool isSearch) {
@@ -362,6 +477,7 @@ int main(int argc, char* argv[]) {
                 std::optional<fs::path> pathArg;
                 if (!cmd.tokens.empty()) pathArg = fs::path(cmd.tokens[0]);
                 if (saveCurrentNote(pathArg)) {
+                    refreshExplorer();
                     mascot.reactToCommand(cmd.action);
                 }
                 break;
@@ -477,6 +593,7 @@ int main(int argc, char* argv[]) {
                     if (activeNoteId == targetId) {
                         activeNoteId.reset();
                     }
+                    refreshExplorer();
                     statusMessage = "deleted note #" + std::to_string(*targetId);
                 } else {
                     statusMessage = "could not delete note";
@@ -539,6 +656,64 @@ int main(int argc, char* argv[]) {
                 triggerAiQuestion(cmd.argument);
                 break;
 
+            case termi_rex::core::CommandAction::Voice: {
+                const std::string sub = cmd.tokens.empty() ? "speak" : cmd.tokens[0];
+                if (sub == "off") {
+                    voiceService.stop();
+                    voiceService.setEnabled(false);
+                    mascot.setSpeaking(false);
+                    statusMessage = "voice disabled";
+                } else if (sub == "on") {
+                    voiceService.setEnabled(true);
+                    statusMessage = "voice enabled";
+                } else if (sub == "stop") {
+                    voiceService.stop();
+                    mascot.setSpeaking(false);
+                    statusMessage = "voice stopped";
+                } else if (sub == "auto") {
+                    voiceService.setEnabled(true);
+                    voiceService.setAutoSpeak(!voiceService.autoSpeak());
+                    statusMessage = voiceService.autoSpeak() ? "voice auto-speak ON" : "voice auto-speak OFF";
+                } else if (sub == "listen") {
+                    statusMessage = "listening for voice input...";
+                    mascot.say("Listening...", 20);
+                    voiceService.listenAsync([&](std::expected<std::string, std::string> res) {
+                        {
+                            std::lock_guard lock(aiMutex);
+                            pendingVoiceListenResult = std::move(res);
+                        }
+                        screen.PostEvent(ftxui::Event::Custom);
+                    });
+                } else if (sub == "speak") {
+                    std::string toSpeak = cmd.tokens.size() > 1
+                                              ? cmd.argument.substr(cmd.argument.find("speak") + 5)
+                                              : (!viewState.aiAnswer.empty() ? viewState.aiAnswer : note);
+                    triggerVoiceSpeak(std::move(toSpeak));
+                } else {
+                    triggerVoiceSpeak(cmd.argument);
+                }
+                break;
+            }
+
+            case termi_rex::core::CommandAction::Sidebar: {
+                const std::string sub = cmd.tokens.empty() ? "toggle" : cmd.tokens[0];
+                if (sub == "show" || sub == "on") {
+                    viewState.showSidebar = true;
+                } else if (sub == "hide" || sub == "off") {
+                    viewState.showSidebar = false;
+                    viewState.sidebarFocused = false;
+                } else if (sub == "focus") {
+                    viewState.showSidebar = true;
+                    viewState.sidebarFocused = true;
+                } else {
+                    viewState.showSidebar = !viewState.showSidebar;
+                    if (!viewState.showSidebar) viewState.sidebarFocused = false;
+                }
+                refreshExplorer();
+                statusMessage = viewState.showSidebar ? "explorer visible" : "explorer hidden";
+                break;
+            }
+
             case termi_rex::core::CommandAction::Mascot: {
                 const std::string sub = cmd.tokens.empty() ? "pet" : cmd.tokens[0];
                 if (sub == "pet") {
@@ -587,11 +762,21 @@ int main(int argc, char* argv[]) {
                 mascot.tick(std::max(40, ftxui::Terminal::Size().dimx));
             }
             std::optional<std::expected<termi_rex::ai::AiResponse, std::string>> ready;
+            std::optional<std::expected<void, std::string>> voiceSpeakReady;
+            std::optional<std::expected<std::string, std::string>> voiceListenReady;
             {
                 std::lock_guard lock(aiMutex);
                 if (pendingAiResult.has_value()) {
                     ready = std::move(pendingAiResult);
                     pendingAiResult.reset();
+                }
+                if (pendingVoiceSpeakResult.has_value()) {
+                    voiceSpeakReady = std::move(pendingVoiceSpeakResult);
+                    pendingVoiceSpeakResult.reset();
+                }
+                if (pendingVoiceListenResult.has_value()) {
+                    voiceListenReady = std::move(pendingVoiceListenResult);
+                    pendingVoiceListenResult.reset();
                 }
             }
             if (ready.has_value()) {
@@ -600,13 +785,33 @@ int main(int argc, char* argv[]) {
                 if (*ready) {
                     viewState.aiAnswer = (*ready)->answer;
                     viewState.aiCitedNotes = (*ready)->citedNotes;
-                    mascot.say("Got an answer!", 14);
+                    mascot.say("Got an answer!", 22);
                     statusMessage = "AI answered via " + (*ready)->providerName;
+                    if (voiceService.autoSpeak()) {
+                        triggerVoiceSpeak(viewState.aiAnswer);
+                    }
                 } else {
                     viewState.aiAnswer = "Error: " + ready->error();
                     viewState.aiCitedNotes.clear();
-                    mascot.say("AI hiccup...", 14);
+                    mascot.say("AI hiccup...", 20);
                     statusMessage = "AI error";
+                }
+            }
+            if (voiceSpeakReady.has_value()) {
+                mascot.setSpeaking(false);
+                if (*voiceSpeakReady) {
+                    statusMessage = "finished speaking";
+                } else {
+                    statusMessage = "voice error: " + voiceSpeakReady->error();
+                }
+            }
+            if (voiceListenReady.has_value()) {
+                if (*voiceListenReady) {
+                    statusMessage = "heard: " + **voiceListenReady;
+                    triggerAiQuestion(**voiceListenReady);
+                } else {
+                    statusMessage = voiceListenReady->error();
+                    mascot.say("Voice setup needed", 22);
                 }
             }
             return true;
@@ -614,6 +819,15 @@ int main(int argc, char* argv[]) {
 
         if (event == ftxui::Event::CtrlC) {
             return false;
+        }
+
+        // Ctrl+B toggles the left Explorer sidebar (VS Code-style).
+        if (event == ftxui::Event::CtrlB) {
+            viewState.showSidebar = !viewState.showSidebar;
+            if (!viewState.showSidebar) viewState.sidebarFocused = false;
+            refreshExplorer();
+            statusMessage = viewState.showSidebar ? "explorer visible" : "explorer hidden";
+            return true;
         }
 
         // Handle AI inline input when focused.
@@ -721,6 +935,81 @@ int main(int argc, char* argv[]) {
             return editorInput->OnEvent(event);
         }
 
+        // Tab toggles focus between the Explorer sidebar and the center Editor.
+        if (event == ftxui::Event::Tab && viewState.showSidebar) {
+            viewState.sidebarFocused = !viewState.sidebarFocused;
+            if (viewState.sidebarFocused) refreshExplorer();
+            statusMessage = viewState.sidebarFocused ? "explorer focused" : "editor focused";
+            return true;
+        }
+
+        // Explorer sidebar navigation when focused.
+        if (viewState.sidebarFocused && viewState.showSidebar) {
+            if (event == ftxui::Event::Escape) {
+                viewState.sidebarFocused = false;
+                statusMessage = "editor focused";
+                return true;
+            }
+            if (event == ftxui::Event::Character(':')) {
+                commandText = "";
+                return true;
+            }
+            if (event == ftxui::Event::j || event == ftxui::Event::ArrowDown) {
+                if (!viewState.explorerItems.empty()) {
+                    viewState.explorerSelected =
+                        (viewState.explorerSelected + 1) % static_cast<int>(viewState.explorerItems.size());
+                }
+                return true;
+            }
+            if (event == ftxui::Event::k || event == ftxui::Event::ArrowUp) {
+                if (!viewState.explorerItems.empty()) {
+                    const int n = static_cast<int>(viewState.explorerItems.size());
+                    viewState.explorerSelected = (viewState.explorerSelected - 1 + n) % n;
+                }
+                return true;
+            }
+            if (event == ftxui::Event::n) {
+                commandText = "new ";
+                return true;
+            }
+            if (event == ftxui::Event::r) {
+                refreshExplorer();
+                statusMessage = "refreshed explorer";
+                return true;
+            }
+            if (event == ftxui::Event::d && !viewState.explorerItems.empty()) {
+                const auto& sel =
+                    viewState.explorerItems[static_cast<std::size_t>(viewState.explorerSelected)];
+                if (sel.kind == ExplorerKind::DbNote && store.isOpen()) {
+                    if (auto del = store.deleteNote(sel.noteId); del && *del) {
+                        if (activeNoteId == sel.noteId) activeNoteId.reset();
+                        refreshExplorer();
+                        statusMessage = "deleted note #" + std::to_string(sel.noteId);
+                    }
+                } else {
+                    statusMessage = "only SQLite notes can be deleted from explorer";
+                }
+                return true;
+            }
+            if (event == ftxui::Event::Return && !viewState.explorerItems.empty()) {
+                if (note != originalNote) {
+                    statusMessage = "unsaved changes - save with :w or discard with :q!";
+                    return true;
+                }
+                const auto& sel =
+                    viewState.explorerItems[static_cast<std::size_t>(viewState.explorerSelected)];
+                if (sel.kind == ExplorerKind::File) {
+                    openFileBuffer(sel.filePath);
+                } else if (store.isOpen()) {
+                    if (auto loaded = store.getNote(sel.noteId); loaded && *loaded) {
+                        loadDbNote(**loaded);
+                    }
+                }
+                return true;
+            }
+            return true;
+        }
+
         // Normal mode bindings.
         if (event == ftxui::Event::Character(':')) {
             pendingG = false;
@@ -792,6 +1081,9 @@ int main(int argc, char* argv[]) {
         viewState.column = col;
         viewState.noteCount = store.isOpen() ? store.countNotes() : 0;
         viewState.aiProviderLabel = aiService.isEnabled() ? aiService.providerName() : "off";
+        viewState.voiceStatusLabel = voiceService.statusLabel();
+        viewState.voiceActive = (voiceService.state() == termi_rex::ai::VoiceState::Speaking ||
+                                 voiceService.state() == termi_rex::ai::VoiceState::Listening);
         viewState.mascotHeader = mascot.isVisible() ? mascot.render(termWidth) : nullptr;
         viewState.aiInputElement = viewState.aiInputFocused ? aiInput->Render() : nullptr;
 
