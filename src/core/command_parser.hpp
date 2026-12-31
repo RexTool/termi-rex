@@ -23,6 +23,8 @@ enum class CommandAction {
     ImportFile,
     ExportFile,
     AskAi,
+    Voice,
+    Sidebar,
     Mascot,
     Help,
     Unknown,

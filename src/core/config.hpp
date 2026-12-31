@@ -34,18 +34,28 @@ struct MascotConfig {
     bool enabled = true;
     std::string name = "Rex";
     std::string style = "dino";  // dino, compact
-    int roamIntervalMs = 320;
+    int roamIntervalMs = 120;
     std::vector<std::string> idlePhrases{
         "Ready when you are.",
-        "Use :ai to ask about your notes.",
-        "Try :search or :notes anytime.",
+        "Use :ai or :voice to ask about notes.",
+        "Press Tab to browse files & notes.",
     };
+};
+
+struct VoiceConfig {
+    bool enabled = true;
+    bool autoSpeak = false;
+    std::string ttsCommand;  // Defaults to OS TTS (e.g. `say {text}` on macOS)
+    std::string sttCommand;  // Optional speech-to-text command returning text on stdout
+    int timeoutMs = 20000;
 };
 
 struct AppConfig {
     std::string databasePath;
+    bool showSidebar = true;
     AiConfig ai;
     MascotConfig mascot;
+    VoiceConfig voice;
     std::map<std::string, std::string> commandAliases;
 
     static AppConfig defaults();

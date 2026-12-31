@@ -135,6 +135,10 @@ ParsedCommand CommandParser::parse(std::string_view rawCommand) const {
         result.action = CommandAction::ExportFile;
     } else if (cmd == "ai") {
         result.action = CommandAction::AskAi;
+    } else if (cmd == "voice" || cmd == "say" || cmd == "listen") {
+        result.action = CommandAction::Voice;
+    } else if (cmd == "sidebar" || cmd == "files" || cmd == "explorer") {
+        result.action = CommandAction::Sidebar;
     } else if (cmd == "rex" || cmd == "mascot") {
         result.action = CommandAction::Mascot;
     } else if (cmd == "help" || cmd == "h") {

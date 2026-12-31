@@ -86,6 +86,7 @@ std::expected<AppConfig, std::string> AppConfig::fromJson(const JsonValue& json)
             cfg.databasePath = expanded;
         }
     }
+    cfg.showSidebar = json.getBool("show_sidebar", cfg.showSidebar);
 
     if (const auto* aiVal = json.get("ai"); aiVal && aiVal->isObject()) {
         cfg.ai.enabled = aiVal->getBool("enabled", cfg.ai.enabled);
@@ -133,6 +134,17 @@ std::expected<AppConfig, std::string> AppConfig::fromJson(const JsonValue& json)
                 cfg.mascot.idlePhrases = std::move(custom);
             }
         }
+    }
+
+    if (const auto* voiceVal = json.get("voice"); voiceVal && voiceVal->isObject()) {
+        cfg.voice.enabled = voiceVal->getBool("enabled", cfg.voice.enabled);
+        cfg.voice.autoSpeak = voiceVal->getBool("auto_speak", cfg.voice.autoSpeak);
+        cfg.voice.ttsCommand = voiceVal->getString("tts_command", cfg.voice.ttsCommand);
+        cfg.voice.sttCommand = voiceVal->getString("stt_command", cfg.voice.sttCommand);
+        cfg.voice.timeoutMs = std::clamp(
+            static_cast<int>(voiceVal->getInt("timeout_ms", cfg.voice.timeoutMs)),
+            1000,
+            120000);
     }
 
     if (const auto* aliasesVal = json.get("command_aliases"); aliasesVal && aliasesVal->isObject()) {
@@ -223,6 +235,14 @@ JsonValue AppConfig::toJson() const {
         {"idle_phrases", JsonValue(std::move(phrasesArr))},
     };
 
+    JsonValue::Object voiceObj{
+        {"enabled", JsonValue(voice.enabled)},
+        {"auto_speak", JsonValue(voice.autoSpeak)},
+        {"tts_command", JsonValue(voice.ttsCommand)},
+        {"stt_command", JsonValue(voice.sttCommand)},
+        {"timeout_ms", JsonValue(voice.timeoutMs)},
+    };
+
     JsonValue::Object aliasesObj;
     for (const auto& [k, v] : commandAliases) {
         aliasesObj[k] = JsonValue(v);
@@ -230,8 +250,10 @@ JsonValue AppConfig::toJson() const {
 
     return JsonValue(JsonValue::Object{
         {"database_path", JsonValue(databasePath)},
+        {"show_sidebar", JsonValue(showSidebar)},
         {"ai", JsonValue(std::move(aiObj))},
         {"mascot", JsonValue(std::move(mascotObj))},
+        {"voice", JsonValue(std::move(voiceObj))},
         {"command_aliases", JsonValue(std::move(aliasesObj))},
     });
 }
