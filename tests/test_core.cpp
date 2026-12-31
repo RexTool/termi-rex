@@ -214,5 +214,20 @@ TEST(setup_wizard_saves_user_choices) {
     EXPECT_EQ(cloudCfg.ai.provider, std::string("openai"));
     EXPECT_EQ(cloudCfg.ai.apiKey, std::string("sk-test-123"));
     EXPECT_EQ(cloudCfg.ai.resolveApiKey(), std::string("sk-test-123"));
+
+    // Switching back to Ollama must reset endpoint and clear cloud API key.
+    std::istringstream backToOllama(
+        dbDir.string() + "\n"
+        "y\n"
+        "2\n"
+        "1\n"
+        "n\n"
+        "n\n");
+    std::ostringstream ollamaOut;
+    AppConfig ollamaCfg = runSetupWizard(cloudCfg, cfgPath, backToOllama, ollamaOut, false, &detected);
+    EXPECT_EQ(ollamaCfg.ai.provider, std::string("ollama"));
+    EXPECT_EQ(ollamaCfg.ai.endpoint, std::string("http://localhost:11434/api/chat"));
+    EXPECT_EQ(ollamaCfg.ai.apiKey, std::string(""));
+    EXPECT_EQ(ollamaCfg.ai.apiKeyEnv, std::string(""));
     fs::remove(cfgPath);
 }

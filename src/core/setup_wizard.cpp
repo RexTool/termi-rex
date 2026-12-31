@@ -223,9 +223,9 @@ AppConfig runSetupWizard(
     if (aiChoice == "2" || aiChoice == "ollama") {
         cfg.ai.enabled = true;
         cfg.ai.provider = "ollama";
-        cfg.ai.endpoint = cfg.ai.endpoint.empty()
-                              ? "http://localhost:11434/api/chat"
-                              : cfg.ai.endpoint;
+        cfg.ai.endpoint = "http://localhost:11434/api/chat";
+        cfg.ai.apiKey.clear();
+        cfg.ai.apiKeyEnv.clear();
         if (!localAi.ollamaModels.empty()) {
             out << colorize("  Found these AI models already on your computer:\n", "0;32", useColor);
             for (std::size_t i = 0; i < localAi.ollamaModels.size(); ++i) {
@@ -269,6 +269,7 @@ AppConfig runSetupWizard(
     } else if (aiChoice == "4" || aiChoice == "anthropic") {
         cfg.ai.enabled = true;
         cfg.ai.provider = "anthropic";
+        cfg.ai.endpoint = "https://api.anthropic.com/v1/messages";
         cfg.ai.model = promptLine(
             in, out, "Which Claude model?",
             cfg.ai.model.empty() ? "claude-3-5-sonnet-latest" : cfg.ai.model,
@@ -282,6 +283,7 @@ AppConfig runSetupWizard(
     } else if (aiChoice == "5" || aiChoice == "gemini") {
         cfg.ai.enabled = true;
         cfg.ai.provider = "gemini";
+        cfg.ai.endpoint.clear();
         cfg.ai.model = promptLine(
             in, out, "Which Gemini model?",
             cfg.ai.model.empty() ? "gemini-2.5-flash" : cfg.ai.model,
