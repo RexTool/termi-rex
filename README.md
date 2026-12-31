@@ -1,37 +1,114 @@
 # Termi-Rex
 
-A terminal-based note-taking application built with C++ and FTXUI. Its Vim-style editor opens and saves plain-text files. Planned features include SQLite storage, search, text import/export, and AI question answering grounded in your notes.
+A terminal-based note-taking application built with C++23, FTXUI, and SQLite. Termi-Rex combines a Vim-style editor, SQLite FTS5 note storage and full-text search, plain-text import/export, a roaming animated terminal mascot (**Rex**), and optional modular AI question answering grounded in your notes.
 
+## Features
+
+- **Vim-Style Terminal Editor**: Normal, Insert, and Command (`:`) modes with `h/j/k/l`, `0`/`^`/`$`, `gg`/`G`, `i`/`a`/`A`/`o`, `x`, `:12` (jump to line), command history, and line/column tracking.
+- **SQLite Storage & FTS5 Search**: Persistent SQLite note database (`notes` + `notes_fts` FTS5 index with BM25 ranking and substring fallback), automatic syncing when saving files, and an interactive `:notes` / `:search` drawer.
+- **Text Import & Export**: Atomic plain-text loading and saving via `NoteFile` (preserving LF/CRLF line endings and rejecting binary files), plus `:import` and `:export` commands.
+- **Roaming Mascot (Rex)**: A minimal, non-intrusive animated ASCII character roaming at the top of the workspace that reacts to commands and answers questions without stealing editor focus.
+- **Modular, Optional AI Integration**: Works 100% offline with AI disabled (`"provider": "none"`), or connects to OpenAI-compatible APIs, Anthropic, Gemini, local Ollama servers, local downloaded model CLIs (`llama-cli`, `mlx_lm`, etc.), custom executable scripts, or compiled C ABI shared-library plugins (`.dylib`/`.so`).
 
 ## Prerequisites
 
-- A C++23-compatible compiler
+- A C++23-compatible compiler (Clang, GCC, or MSVC)
 - CMake 3.15+
 - Make
+- SQLite3 development headers and library (`sqlite3`)
+- Optional: `libcurl` (enables built-in HTTP AI providers)
 
-## Build and Run
+## Build, Test, and Run
 
 ```sh
 git clone https://github.com/RexTool/termi-rex.git
 cd termi-rex
 
-make all
+make configure
+make build
+make test
 ```
 
-After editing the code:
+Run the editor:
 
 ```sh
-make build run
+make run
+# or open a specific file, database, config, or SQLite note:
+./build/bin/app path/to/file.txt
+./build/bin/app --db ./notes.db --config ./termi-rex.json
+./build/bin/app --note 1
 ```
 
-## Editing a file
+## Usage & Commands
 
-`make run` opens `note.txt` in the current directory. To edit a different file, run
-`./build/bin/app path/to/file.txt`. A new file is created on the first save.
+### Normal & Insert Mode
 
-- Start in Normal mode. Use `h` (left), `j` (down), `k` (up), and `l` (right).
-- Press `i` to insert before the cursor or `a` to append after it. Type normally, then press `Esc` to return to Normal mode. In Normal mode, `x` deletes the character under the cursor.
-- Type `:w` to save, `:q` to quit, or `:wq` to do both. Press `Enter` to run the command. Use `:q!` to discard unsaved edits.
+- Start in `NORMAL` mode. Move with `h`, `j`, `k`, `l`, `0`/`^` (line start), `$` (line end), `gg` (top), `G` (bottom).
+- Press `i` (insert before cursor), `a` (append after cursor), `A` (append at end of line), or `o` (open line below) to enter `INSERT` mode. Press `Esc` to return to `NORMAL` mode.
+- Press `x` in `NORMAL` mode to delete the character under the cursor.
+- Press `/` in `NORMAL` mode to jump straight into `:search `.
+
+### Command Mode (`:`)
+
+- `:w [path]` — Save current note (and sync to SQLite), or write to `[path]`
+- `:q` / `:wq` / `:q!` — Quit, save and quit, or discard unsaved changes
+- `:<number>` (e.g., `:12`) — Jump cursor to line `<number>`
+- `:new [title]` — Create a new note in SQLite
+- `:notes` — Open the saved notes drawer (`j`/`k` to select, `Enter` to open, `Esc` to close)
+- `:open <id|title>` — Open a saved note from SQLite by ID or title
+- `:delete [id|title]` — Delete a note from SQLite
+- `:search <query>` — Search notes using SQLite FTS5 (`BM25` + substring fallback)
+- `:import <file> [title]` — Import a plain-text file into SQLite
+- `:export <file>` — Export the current note to a plain-text file
+- `:ai [question]` — Ask Rex a question grounded in your notes (or open the interactive AI drawer with `:ai`)
+- `:rex [pet|pause|roam|hide|show|<message>]` — Interact with or control the roaming mascot
+- `:help` — Toggle the command reference drawer
+
+## Configuration
+
+Termi-Rex looks for configuration in `--config <path>`, `./termi-rex.json`, or `~/.config/termi-rex/config.json` (respecting `XDG_CONFIG_HOME`). All options are optional and fall back to sensible defaults.
+
+```json
+{
+  "database_path": "~/.local/share/termi-rex/notes.db",
+  "ai": {
+    "enabled": true,
+    "provider": "ollama",
+    "endpoint": "http://localhost:11434/api/chat",
+    "model": "llama3.2",
+    "api_key_env": "",
+    "max_context_notes": 5,
+    "temperature": 0.2,
+    "timeout_ms": 30000
+  },
+  "mascot": {
+    "enabled": true,
+    "name": "Rex",
+    "style": "dino",
+    "roam_interval_ms": 320
+  },
+  "command_aliases": {
+    "ask": "ai",
+    "find": "search",
+    "ls": "notes",
+    "rm": "delete",
+    "dino": "rex"
+  }
+}
+```
+
+### AI Providers
+
+- **Disabled (default)**: `"enabled": false`, `"provider": "none"`
+- **OpenAI / OpenAI-compatible** (OpenAI, Groq, OpenRouter, LM Studio, vLLM, `llama-server`): `"provider": "openai"`, `"endpoint"`, `"model"`, `"api_key_env": "OPENAI_API_KEY"`
+- **Anthropic**: `"provider": "anthropic"`, `"model": "claude-3-5-sonnet-latest"`, `"api_key_env": "ANTHROPIC_API_KEY"`
+- **Google Gemini**: `"provider": "gemini"`, `"model": "gemini-2.5-flash"`, `"api_key_env": "GEMINI_API_KEY"`
+- **Local Ollama**: `"provider": "ollama"`, `"endpoint": "http://localhost:11434/api/chat"`, `"model": "llama3.2"`
+- **Local Model CLI / Custom Script** (`"provider": "local"` or `"command"`):
+  - Template mode: `"command": "llama-cli -m ~/models/model.gguf -p {prompt}"` (supports `{prompt}`, `{question}`, `{context}`, `{model}` safely via environment variables)
+  - JSON stdio mode: omit placeholders and Termi-Rex passes the request JSON on `stdin` and reads `{"answer": "..."}` or plain text from `stdout`
+- **External C ABI Shared-Library Plugin** (`"provider": "plugin"`):
+  - Set `"plugin_path": "/path/to/my_provider.dylib"` (or `.so`) exporting `termi_rex_ai_provider_name`, `termi_rex_ai_complete`, and `termi_rex_ai_free` (see `src/ai/ai_provider.hpp`).
 
 ## Clean
 
