@@ -176,6 +176,8 @@ int main(int argc, char* argv[]) {
 
     std::mutex aiMutex;
     std::optional<std::expected<termi_rex::ai::AiResponse, std::string>> pendingAiResult;
+    std::atomic<bool> mascotVisible{mascot.isVisible()};
+    std::atomic<bool> mascotTickPending{false};
 
     auto screen = ftxui::ScreenInteractive::Fullscreen();
 
@@ -550,9 +552,11 @@ int main(int argc, char* argv[]) {
                     statusMessage = mascot.name() + " is roaming";
                 } else if (sub == "hide" || sub == "off") {
                     mascot.hide();
+                    mascotVisible.store(false);
                     statusMessage = mascot.name() + " hidden";
                 } else if (sub == "show" || sub == "on") {
                     mascot.show();
+                    mascotVisible.store(true);
                     statusMessage = mascot.name() + " visible";
                 } else {
                     mascot.say(cmd.argument, 16);
@@ -577,8 +581,11 @@ int main(int argc, char* argv[]) {
     auto rootContainer = ftxui::Container::Vertical({editorInput, aiInput});
 
     auto mainComponent = ftxui::CatchEvent(rootContainer, [&](ftxui::Event event) {
-        // Apply any completed async AI response on the UI thread.
+        // Apply mascot animation ticks and completed async AI responses on the UI thread.
         if (event == ftxui::Event::Custom) {
+            if (mascotTickPending.exchange(false) && mascot.isVisible()) {
+                mascot.tick(std::max(40, ftxui::Terminal::Size().dimx));
+            }
             std::optional<std::expected<termi_rex::ai::AiResponse, std::string>> ready;
             {
                 std::lock_guard lock(aiMutex);
@@ -797,9 +804,8 @@ int main(int argc, char* argv[]) {
         while (keepTicking.load()) {
             std::this_thread::sleep_for(interval);
             if (!keepTicking.load()) break;
-            if (mascot.isVisible()) {
-                const int width = std::max(40, ftxui::Terminal::Size().dimx);
-                mascot.tick(width);
+            if (mascotVisible.load()) {
+                mascotTickPending.store(true);
                 screen.PostEvent(ftxui::Event::Custom);
             }
         }
