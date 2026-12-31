@@ -199,4 +199,20 @@ TEST(setup_wizard_saves_user_choices) {
     EXPECT_TRUE(cfg.databasePath.ends_with("notes.db"));
     EXPECT_TRUE(fs::exists(cfgPath));
     fs::remove(cfgPath);
+
+    // Cloud provider asks directly for API key and stores it.
+    std::istringstream cloudIn(
+        dbDir.string() + "\n"
+        "y\n"
+        "3\n"
+        "gpt-4o-mini\n"
+        "sk-test-123\n"
+        "n\n"
+        "n\n");
+    std::ostringstream cloudOut;
+    AppConfig cloudCfg = runSetupWizard(AppConfig::defaults(), cfgPath, cloudIn, cloudOut, false, &detected);
+    EXPECT_EQ(cloudCfg.ai.provider, std::string("openai"));
+    EXPECT_EQ(cloudCfg.ai.apiKey, std::string("sk-test-123"));
+    EXPECT_EQ(cloudCfg.ai.resolveApiKey(), std::string("sk-test-123"));
+    fs::remove(cfgPath);
 }

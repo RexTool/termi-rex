@@ -260,10 +260,12 @@ AppConfig runSetupWizard(
             in, out, "Which OpenAI model?",
             cfg.ai.model.empty() ? "gpt-4o-mini" : cfg.ai.model,
             useColor);
-        cfg.ai.apiKeyEnv = promptLine(
-            in, out, "Name of the setting storing your secret key",
-            cfg.ai.apiKeyEnv.empty() ? "OPENAI_API_KEY" : cfg.ai.apiKeyEnv,
-            useColor);
+        cfg.ai.apiKeyEnv = "OPENAI_API_KEY";
+        const std::string keyInput = promptLine(
+            in, out, "Paste your OpenAI API key (leave blank to use OPENAI_API_KEY)", "", useColor);
+        if (!keyInput.empty()) {
+            cfg.ai.apiKey = keyInput;
+        }
     } else if (aiChoice == "4" || aiChoice == "anthropic") {
         cfg.ai.enabled = true;
         cfg.ai.provider = "anthropic";
@@ -271,10 +273,12 @@ AppConfig runSetupWizard(
             in, out, "Which Claude model?",
             cfg.ai.model.empty() ? "claude-3-5-sonnet-latest" : cfg.ai.model,
             useColor);
-        cfg.ai.apiKeyEnv = promptLine(
-            in, out, "Name of the setting storing your secret key",
-            cfg.ai.apiKeyEnv.empty() ? "ANTHROPIC_API_KEY" : cfg.ai.apiKeyEnv,
-            useColor);
+        cfg.ai.apiKeyEnv = "ANTHROPIC_API_KEY";
+        const std::string keyInput = promptLine(
+            in, out, "Paste your Anthropic API key (leave blank to use ANTHROPIC_API_KEY)", "", useColor);
+        if (!keyInput.empty()) {
+            cfg.ai.apiKey = keyInput;
+        }
     } else if (aiChoice == "5" || aiChoice == "gemini") {
         cfg.ai.enabled = true;
         cfg.ai.provider = "gemini";
@@ -282,10 +286,12 @@ AppConfig runSetupWizard(
             in, out, "Which Gemini model?",
             cfg.ai.model.empty() ? "gemini-2.5-flash" : cfg.ai.model,
             useColor);
-        cfg.ai.apiKeyEnv = promptLine(
-            in, out, "Name of the setting storing your secret key",
-            cfg.ai.apiKeyEnv.empty() ? "GEMINI_API_KEY" : cfg.ai.apiKeyEnv,
-            useColor);
+        cfg.ai.apiKeyEnv = "GEMINI_API_KEY";
+        const std::string keyInput = promptLine(
+            in, out, "Paste your Gemini API key (leave blank to use GEMINI_API_KEY)", "", useColor);
+        if (!keyInput.empty()) {
+            cfg.ai.apiKey = keyInput;
+        }
     } else if (aiChoice == "6" || aiChoice == "local" || aiChoice == "command") {
         cfg.ai.enabled = true;
         cfg.ai.provider = "local";
@@ -320,9 +326,21 @@ AppConfig runSetupWizard(
 
     std::string err;
     if (!savePath.empty() && cfg.saveToFile(savePath, &err)) {
+        if (!cfg.ai.apiKey.empty()) {
+            std::error_code permEc;
+            fs::permissions(
+                savePath,
+                fs::perms::owner_read | fs::perms::owner_write,
+                fs::perm_options::replace,
+                permEc);
+        }
         out << '\n'
             << colorize("✓ All set! Saved your preferences to: ", "1;32", useColor)
             << colorize(savePath.string(), "0;36", useColor) << '\n';
+        if (!cfg.ai.apiKey.empty()) {
+            out << colorize("  (Your API key is stored privately in that file — owner read/write only.)\n",
+                            "0;90", useColor);
+        }
     } else if (!err.empty()) {
         out << '\n'
             << colorize("! Could not save settings: " + err, "1;33", useColor) << '\n';
