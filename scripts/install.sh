@@ -131,8 +131,30 @@ echo -e "${GREEN}✓ Installed: ${BIN_DIR}/termi-rex${RESET}"
 echo
 echo -e "${MAGENTA}[4/4] Quick Setup${RESET}"
 if [[ ":${PATH}:" != *":${BIN_DIR}:"* ]]; then
-    echo -e "${YELLOW}! To run 'termi-rex' from anywhere, add this line to ~/.zshrc or ~/.bashrc:${RESET}"
-    echo -e "  export PATH=\"${BIN_DIR}:\$PATH\""
+    SHELL_RC=""
+    if [[ "${SHELL:-}" == *"zsh"* ]]; then
+        SHELL_RC="${HOME}/.zshrc"
+    elif [[ "${SHELL:-}" == *"bash"* ]]; then
+        SHELL_RC="${HOME}/.bashrc"
+    else
+        SHELL_RC="${HOME}/.profile"
+    fi
+    PATH_LINE="export PATH=\"${BIN_DIR}:\$PATH\""
+
+    if [[ -f "$SHELL_RC" ]] && grep -Fq "$BIN_DIR" "$SHELL_RC"; then
+        echo -e "${YELLOW}! ${BIN_DIR} is in ${SHELL_RC}. Run: source ${SHELL_RC} (or open a new terminal)${RESET}"
+    elif [[ "$has_tty" == true ]]; then
+        add_path="$(ask "Add ${BIN_DIR} to ${SHELL_RC} so 'termi-rex' works everywhere? (Y/n)" "Y")"
+        if [[ ! "$add_path" =~ ^[Nn]$ ]]; then
+            printf "\n# Termi-Rex\n%s\n" "$PATH_LINE" >> "$SHELL_RC"
+            echo -e "${GREEN}✓ Added to ${SHELL_RC}. Run: source ${SHELL_RC} (or open a new terminal)${RESET}"
+        else
+            echo -e "${YELLOW}! Run it anytime with: ${BIN_DIR}/termi-rex${RESET}"
+        fi
+    else
+        echo -e "${YELLOW}! To run 'termi-rex' from anywhere, add this line to ${SHELL_RC}:${RESET}"
+        echo -e "  ${PATH_LINE}"
+    fi
 fi
 
 if [[ "$has_tty" == true ]]; then
