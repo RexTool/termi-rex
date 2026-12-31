@@ -1,89 +1,94 @@
 # Termi-Rex
 
-A colorful, Vim-style terminal note editor built with C++23, FTXUI, and SQLite. It includes multi-file tabs, a side file list, instant search, optional AI & voice help, and **Rex**, a lively 3D T-Rex mascot.
+A colorful, Vim-style terminal note editor with multi-file tabs, a side file list, instant search, optional AI + voice help, and **Rex** — a lively 3D T-Rex mascot.
 
 ---
 
-## Quick Start (Pick One)
+## Install & Use (No Repo Cloning Needed)
 
-### 1. macOS & Linux (Guided Installer)
-The installer asks **where** you want to install Termi-Rex and save your notes, checks only the dependencies you need, builds a lean binary, and launches the color-coded setup wizard:
+Choose the option that matches your computer:
+
+### Option 1 — macOS & Linux
+Open Terminal and run:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/RexTool/termi-rex/main/scripts/install.sh | bash
 ```
-Or if you already downloaded the repo:
-```sh
-bash scripts/install.sh
-```
 
-### 2. Windows (PowerShell Guided Installer)
+What this does:
+1. Asks where you want Termi-Rex installed and where to save your notes (just press **Enter** to use the defaults).
+2. Checks that you have the minimal required tools (`cmake`, `git`, a C++ compiler, and `sqlite`).
+3. Downloads and builds the app, then links the `termi-rex` command.
+4. Launches the 30-second color-coded setup wizard.
+
+### Option 2 — Windows (PowerShell)
+Open **PowerShell** and run:
+
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1
+iwr -useb https://raw.githubusercontent.com/RexTool/termi-rex/main/scripts/install.ps1 -OutFile install-termi-rex.ps1; powershell -ExecutionPolicy Bypass -File .\install-termi-rex.ps1
 ```
 
-### 3. Docker (Zero Local Build Dependencies)
+What this does:
+1. Downloads the Windows installer script from GitHub.
+2. Asks where to install Termi-Rex and where to save your notes.
+3. Checks for Git, CMake, and a C++ compiler (offers to install missing tools via `winget`).
+4. Builds Termi-Rex and launches the setup wizard.
+
+### Option 3 — Docker (Easiest Zero-Install Option)
+
+**Why use Docker?**  
+Normally, running a C++ app requires installing a C++ compiler, CMake, SQLite, and matching libraries for your specific OS (macOS, Linux, or Windows). **Docker skips all of that** — it runs Termi-Rex inside a tiny, pre-built container that works identically on every operating system, while still saving your notes and settings in normal folders on your computer.
+
+With [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed:
+
 ```sh
 docker compose run --rm termi-rex
 ```
-Your notes persist in `./notes` (override with `TERMI_REX_NOTES_DIR`) and your config persists in `~/.config/termi-rex` (override with `TERMI_REX_CONFIG_DIR`).
 
-### 4. Build From Source
-Prerequisites: C++23 compiler, CMake 3.15+, Make, SQLite3 (optional: `libcurl`).
-```sh
-make configure
-make build
-make test
-make run
-```
+Your notes are safely stored in `./notes` on your computer (even after the container exits), and your settings live in `~/.config/termi-rex`.
 
 ---
 
-## First-Run Setup Wizard
+## First-Time Setup Wizard
 
-The first time you run Termi-Rex (or anytime with `--setup`), a quick color-coded wizard asks you:
+On first launch (or anytime with `termi-rex --setup`), a quick color-coded wizard walks you through:
 1. **Where to save your notes** (pick any folder — we create `notes.db` automatically)
-2. **Whether to turn on an AI helper** — if you already have **Ollama** installed, Termi-Rex finds your downloaded AI models automatically so you just pick a number!
-3. **Voice** (read AI answers out loud)
-4. **Your T-Rex buddy** (name and size)
-
-Re-run it anytime:
-```sh
-termi-rex --setup
-```
+2. **Optional AI helper** — if you already have **Ollama** installed, Termi-Rex automatically lists your downloaded models so you just pick a number!
+3. **Voice** — optionally read AI answers out loud
+4. **Your T-Rex buddy** — pick his name and size (`dino` or `compact`)
 
 ---
 
 ## Everyday Controls
 
-### Tabs & Multiple Files (Vim-Style)
-- `:e <file>` or `:open <id|title|file>` — Open a file or note in a new tab (or switch if already open)
+### Multiple Files & Tabs (Vim-Style)
+- `:e <file>` or `:open <id|title|file>` — Open a file or note in a new tab
 - `gt` / `:bn` — Next tab
 - `gT` / `:bp` — Previous tab
 - `:ls` / `:buffers` — List open tabs
-- `:bd` / `:bd!` — Close current tab (or force-close with unsaved edits)
+- `:bd` / `:bd!` — Close current tab (`!` discards unsaved changes)
 
-### Explorer Sidebar (VS Code-Style)
-- `Tab` — Switch focus between the **Explorer** sidebar and the center **Editor**
+### Side File Explorer (VS Code-Style)
+- `Tab` — Switch focus between the **Explorer** and the **Editor**
 - `Ctrl+B` or `:files` — Show/hide the sidebar
-- Inside Explorer: `j`/`k` navigate, `Enter` opens in a tab, `n` creates a new note, `d` deletes a SQLite note, `r` refreshes
+- Inside Explorer: `j`/`k` move, `Enter` open in tab, `n` new note, `d` delete SQLite note, `r` refresh
 
-### Editing & Search
+### Editing, Search & Saving
 - Normal mode: `h/j/k/l`, `0`/`^`/`$`, `gg`/`G`, `:12` (goto line), `i`/`a`/`A`/`o`, `x`, `/` (search)
 - Save & Quit: `:w [path]`, `:q`, `:wq`, `:q!`
-- Notes & IO: `:new [title]`, `:notes`, `:search <query>`, `:import <file> [title]`, `:export <file>`
+- Notes & Files: `:new [title]`, `:notes`, `:search <query>`, `:import <file> [title]`, `:export <file>`
 
-### AI, Voice & T-Rex Mascot
+### AI, Voice & Rex
 - `:ai [question]` — Ask Rex a question grounded in your notes
-- `:voice [speak|auto|listen|stop|on|off]` — Speak AI answers/notes aloud or capture speech input
-- `:rex [pet|roar|wave|hop|quote|pause|roam|hide|show]` — Interact with Rex (he also wanders, hops, blinks, gestures, and shares quotes of the day on his own!)
+- `:voice [speak|auto|listen|stop|on|off]` — Read answers/notes aloud or use voice input
+- `:rex [pet|roar|wave|hop|quote|pause|roam|hide|show]` — Interact with Rex
 - `:help` — Toggle the in-app command cheat sheet
 
 ---
 
-## Configuration File
+## Configuration (`config.json`)
 
-Config lives at `~/.config/termi-rex/config.json` (or `./termi-rex.json`, or `--config <path>`):
+Settings are saved at `~/.config/termi-rex/config.json` (or `./termi-rex.json`, or `--config <path>`):
 
 ```json
 {
@@ -92,9 +97,7 @@ Config lives at `~/.config/termi-rex/config.json` (or `./termi-rex.json`, or `--
   "ai": {
     "enabled": true,
     "provider": "ollama",
-    "endpoint": "http://localhost:11434/api/chat",
-    "model": "llama3.2",
-    "api_key_env": "",
+    "model": "qwen3.5:4b",
     "max_context_notes": 5,
     "temperature": 0.2,
     "timeout_ms": 30000
@@ -117,16 +120,32 @@ Config lives at `~/.config/termi-rex/config.json` (or `./termi-rex.json`, or `--
 
 ### AI Options (All Optional)
 - `"none"` — No AI, 100% offline (default)
-- `"ollama"` — Free local AI on your computer (Termi-Rex auto-detects installed Ollama models during `--setup`)
-- `"openai"` — OpenAI (or any compatible service like Groq, OpenRouter, LM Studio)
+- `"ollama"` — Free local AI on your computer (models auto-detected during `--setup`)
+- `"openai"` — OpenAI (or compatible services like Groq, OpenRouter, LM Studio)
 - `"anthropic"` — Claude
 - `"gemini"` — Google Gemini
-- `"local"` / `"command"` — Any local AI program or custom script on your computer
-- `"plugin"` — Custom add-on library (for developers — see [ai_provider.hpp](src/ai/ai_provider.hpp))
+- `"local"` / `"command"` — Any local AI program or script
+- `"plugin"` — Custom add-on library (see [ai_provider.hpp](src/ai/ai_provider.hpp))
 
 ---
 
-## Clean
+## For Contributors (Build from Source)
+
+You only need to clone this repository if you want to **develop or contribute** to Termi-Rex.
+
+Prerequisites: C++23 compiler, CMake 3.15+, Make, SQLite3 (optional: `libcurl`).
+
+```sh
+git clone https://github.com/RexTool/termi-rex.git
+cd termi-rex
+
+make configure
+make build
+make test    # Runs all unit tests with individual PASS/FAIL output
+make run
+```
+
+Clean generated build files:
 ```sh
 make clean
 ```
