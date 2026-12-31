@@ -81,6 +81,12 @@ TEST(mascot_roaming_states_and_rendering) {
     EXPECT_EQ(mascot.gesture(), component::MascotGesture::Wave);
     EXPECT_FALSE(mascot.quoteOfTheDay().empty());
 
+    // Long quote on a narrow terminal must render above Rex without colliding.
+    mascot.say("Small notes compound into big ideas every single day.");
+    const std::string narrowOut = renderToString(mascot.render(42), 42, 9);
+    EXPECT_TRUE(narrowOut.find("Small notes") != std::string::npos);
+    EXPECT_TRUE(narrowOut.find("▄████▄") != std::string::npos);
+
     mascot.setSpeaking(true);
     EXPECT_EQ(mascot.mood(), component::MascotMood::Speaking);
     const std::string speakingOut = renderToString(mascot.render(80), 80, 9);

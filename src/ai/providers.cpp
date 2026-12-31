@@ -140,7 +140,13 @@ public:
         }
 
         auto resp = http_->postJson(httpReq);
-        if (!resp) return std::unexpected(resp.error());
+        if (!resp) {
+            std::string err = resp.error();
+            if (err.find("timed out") != std::string::npos) {
+                err += " — the AI service may still be loading the model. Try again in a moment, or increase ai.timeout_ms in config.json.";
+            }
+            return std::unexpected(err);
+        }
         if (resp->statusCode < 200 || resp->statusCode >= 300) {
             return std::unexpected(extractHttpErrorDetail(resp->body, resp->statusCode));
         }
@@ -222,7 +228,13 @@ public:
         }
 
         auto resp = http_->postJson(httpReq);
-        if (!resp) return std::unexpected(resp.error());
+        if (!resp) {
+            std::string err = resp.error();
+            if (err.find("timed out") != std::string::npos) {
+                err += " — the AI service may still be loading the model. Try again in a moment, or increase ai.timeout_ms in config.json.";
+            }
+            return std::unexpected(err);
+        }
         if (resp->statusCode < 200 || resp->statusCode >= 300) {
             return std::unexpected(extractHttpErrorDetail(resp->body, resp->statusCode));
         }
@@ -319,7 +331,13 @@ public:
         httpReq.headers["x-goog-api-key"] = apiKey;
 
         auto resp = http_->postJson(httpReq);
-        if (!resp) return std::unexpected(resp.error());
+        if (!resp) {
+            std::string err = resp.error();
+            if (err.find("timed out") != std::string::npos) {
+                err += " — the AI service may still be loading the model. Try again in a moment, or increase ai.timeout_ms in config.json.";
+            }
+            return std::unexpected(err);
+        }
         if (resp->statusCode < 200 || resp->statusCode >= 300) {
             return std::unexpected(extractHttpErrorDetail(resp->body, resp->statusCode));
         }
@@ -397,7 +415,13 @@ public:
         httpReq.headers = config_.headers;
 
         auto resp = http_->postJson(httpReq);
-        if (!resp) return std::unexpected(resp.error());
+        if (!resp) {
+            std::string err = resp.error();
+            if (err.find("timed out") != std::string::npos) {
+                err += " — the AI service may still be loading the model. Try again in a moment, or increase ai.timeout_ms in config.json.";
+            }
+            return std::unexpected(err);
+        }
         if (resp->statusCode < 200 || resp->statusCode >= 300) {
             return std::unexpected(extractHttpErrorDetail(resp->body, resp->statusCode));
         }

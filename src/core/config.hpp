@@ -24,7 +24,7 @@ struct AiConfig {
         "Answer questions grounded in the user's notes and cite note titles or IDs when relevant.";
     int maxContextNotes = 5;
     double temperature = 0.2;
-    int timeoutMs = 30000;
+    int timeoutMs = 60000;
     std::map<std::string, std::string> headers;
 
     [[nodiscard]] std::string resolveApiKey() const;

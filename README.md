@@ -39,9 +39,11 @@ What this does:
 **Why use Docker?**  
 Normally, running a C++ app requires installing a C++ compiler, CMake, SQLite, and matching libraries for your specific OS (macOS, Linux, or Windows). **Docker skips all of that** — it runs Termi-Rex inside a tiny, pre-built container that works identically on every operating system, while still saving your notes and settings in normal folders on your computer.
 
-With [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed:
+With [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed (**yes, Docker does need the repo downloaded first** since it builds from `Dockerfile`):
 
 ```sh
+git clone https://github.com/RexTool/termi-rex.git
+cd termi-rex
 docker compose run --rm termi-rex
 ```
 
@@ -49,13 +51,20 @@ Your notes are safely stored in `./notes` on your computer (even after the conta
 
 ---
 
-## First-Time Setup Wizard
+## First-Time Setup Wizard (and How to Re-Run It)
 
-On first launch (or anytime with `termi-rex --setup`), a quick color-coded wizard walks you through:
+On first launch, a quick color-coded wizard walks you through:
 1. **Where to save your notes** (pick any folder — we create `notes.db` automatically)
 2. **Optional AI helper** — if you already have **Ollama** installed, Termi-Rex automatically lists your downloaded models so you just pick a number!
 3. **Voice** — optionally read AI answers out loud
 4. **Your T-Rex buddy** — pick his name and size (`dino` or `compact`)
+
+To **change your settings or re-run the setup wizard later**, quit the editor (`:q`) and run this in your terminal:
+
+```sh
+termi-rex --setup
+```
+*(If you built from source without installing globally, run `./build/bin/app --setup` instead.)*
 
 ---
 

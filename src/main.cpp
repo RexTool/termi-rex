@@ -234,10 +234,22 @@ int main(int argc, char* argv[]) {
     editorOpts.multiline = true;
     editorOpts.insert = &insertMode;
     editorOpts.cursor_position = &cursorPos;
-    auto editorInput = ftxui::Input(&note, "type....", editorOpts);
+    editorOpts.transform = [](ftxui::InputState state) {
+        if (state.is_placeholder) {
+            return state.element | ftxui::color(ftxui::Color::RGB(100, 116, 139));
+        }
+        return state.element | ftxui::color(ftxui::Color::White);
+    };
+    auto editorInput = ftxui::Input(&note, "Start typing your note...", editorOpts);
 
     ftxui::InputOption aiInputOpts;
     aiInputOpts.multiline = false;
+    aiInputOpts.transform = [](ftxui::InputState state) {
+        if (state.is_placeholder) {
+            return state.element | ftxui::color(ftxui::Color::RGB(100, 116, 139));
+        }
+        return state.element | ftxui::color(ftxui::Color::RGB(56, 189, 248));
+    };
     auto aiInput = ftxui::Input(&aiDraftQuestion, "Ask Rex about your notes...", aiInputOpts);
 
     auto refreshExplorer = [&]() {

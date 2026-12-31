@@ -1,5 +1,7 @@
 #include "component/mascot.hpp"
 
+#include <ftxui/screen/string.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -459,11 +461,13 @@ ftxui::Element MascotController::render(int terminalWidth) const {
         speechBubble = " ◈ " + config_.name + ": speaking ♪ ";
     }
 
-    const int bubbleWidth = static_cast<int>(speechBubble.size());
-    const bool placeLeft =
-        !speechBubble.empty() &&
-        (pos + sprite.width + bubbleWidth >= width - 2) &&
-        (pos >= bubbleWidth + 1);
+    const int bubbleWidth = ftxui::string_width(speechBubble);
+    const int spaceRight = std::max(0, width - (pos + sprite.width) - 2);
+    const int spaceLeft = std::max(0, pos - 2);
+    const bool bubbleFitsRight = !speechBubble.empty() && spaceRight >= bubbleWidth;
+    const bool bubbleFitsLeft = !speechBubble.empty() && !bubbleFitsRight && spaceLeft >= bubbleWidth;
+    const bool bubbleAbove = !speechBubble.empty() && !bubbleFitsRight && !bubbleFitsLeft;
+    const bool placeLeft = bubbleFitsLeft;
 
     const Color crownColor = Color::RGB(167, 243, 208);  // Bright mint 3D top highlight
     const Color headColor = Color::RGB(52, 211, 153);    // Luminous emerald
@@ -489,11 +493,12 @@ ftxui::Element MascotController::render(int terminalWidth) const {
 
     auto makeRow = [&](const std::string& line, Color fg, bool isBold, bool attachBubble) -> Element {
         Elements parts;
-        if (attachBubble && !speechBubble.empty()) {
+        if (attachBubble && !speechBubble.empty() && !bubbleAbove) {
             if (placeLeft) {
-                const int leftPad = std::max(0, pos - bubbleWidth);
+                const int leftPad = std::max(0, pos - bubbleWidth - 1);
                 if (leftPad > 0) parts.push_back(text(std::string(static_cast<std::size_t>(leftPad), ' ')));
                 parts.push_back(text(speechBubble) | color(bubbleColor) | bold);
+                parts.push_back(text(" "));
                 Element sp = text(line) | color(fg);
                 if (isBold) sp = sp | bold;
                 parts.push_back(std::move(sp));
@@ -502,6 +507,7 @@ ftxui::Element MascotController::render(int terminalWidth) const {
                 Element sp = text(line) | color(fg);
                 if (isBold) sp = sp | bold;
                 parts.push_back(std::move(sp));
+                parts.push_back(text(" "));
                 parts.push_back(text(speechBubble) | color(bubbleColor) | bold);
             }
         } else {
@@ -514,7 +520,11 @@ ftxui::Element MascotController::render(int terminalWidth) const {
     };
 
     Elements rows;
-    if (!sprite.lifted) {
+    if (bubbleAbove) {
+        rows.push_back(hbox({
+            text(speechBubble) | color(bubbleColor) | bold,
+        }) | center);
+    } else if (!sprite.lifted) {
         rows.push_back(text(""));
     }
     rows.push_back(makeRow(sprite.crownLine, crownColor, true, false));
