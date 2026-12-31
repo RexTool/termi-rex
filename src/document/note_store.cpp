@@ -166,6 +166,7 @@ std::string NoteStore::lastError() const {
 }
 
 std::expected<void, std::string> NoteStore::open(const fs::path& dbPath) {
+    std::lock_guard lock(mutex_);
     close();
 
     std::error_code ec;
@@ -190,6 +191,7 @@ std::expected<void, std::string> NoteStore::open(const fs::path& dbPath) {
 }
 
 std::expected<void, std::string> NoteStore::openInMemory() {
+    std::lock_guard lock(mutex_);
     close();
     if (sqlite3_open_v2(
             ":memory:",
@@ -204,6 +206,7 @@ std::expected<void, std::string> NoteStore::openInMemory() {
 }
 
 void NoteStore::close() {
+    std::lock_guard lock(mutex_);
     if (db_) {
         sqlite3_close(db_);
         db_ = nullptr;
@@ -269,6 +272,7 @@ std::expected<Note, std::string> NoteStore::createNote(
     std::string_view content,
     std::string_view tags,
     std::string_view sourcePath) {
+    std::lock_guard lock(mutex_);
     if (!db_) return std::unexpected("database is not open");
     if (title.empty()) return std::unexpected("note title cannot be empty");
 
@@ -301,6 +305,7 @@ std::expected<void, std::string> NoteStore::updateNote(
     std::string_view title,
     std::string_view content,
     std::optional<std::string_view> tags) {
+    std::lock_guard lock(mutex_);
     if (!db_) return std::unexpected("database is not open");
     if (title.empty()) return std::unexpected("note title cannot be empty");
 
@@ -340,6 +345,7 @@ std::expected<void, std::string> NoteStore::updateNote(
 }
 
 std::expected<bool, std::string> NoteStore::deleteNote(std::int64_t id) {
+    std::lock_guard lock(mutex_);
     if (!db_) return std::unexpected("database is not open");
 
     Stmt stmt;
@@ -355,6 +361,7 @@ std::expected<bool, std::string> NoteStore::deleteNote(std::int64_t id) {
 }
 
 std::expected<std::optional<Note>, std::string> NoteStore::getNote(std::int64_t id) const {
+    std::lock_guard lock(mutex_);
     if (!db_) return std::unexpected("database is not open");
 
     Stmt stmt;
@@ -378,6 +385,7 @@ std::expected<std::optional<Note>, std::string> NoteStore::getNote(std::int64_t 
 }
 
 std::expected<std::optional<Note>, std::string> NoteStore::findByTitle(std::string_view title) const {
+    std::lock_guard lock(mutex_);
     if (!db_) return std::unexpected("database is not open");
 
     Stmt stmt;
@@ -401,6 +409,7 @@ std::expected<std::optional<Note>, std::string> NoteStore::findByTitle(std::stri
 }
 
 std::expected<std::optional<Note>, std::string> NoteStore::findBySourcePath(std::string_view path) const {
+    std::lock_guard lock(mutex_);
     if (!db_) return std::unexpected("database is not open");
 
     Stmt stmt;
@@ -424,6 +433,7 @@ std::expected<std::optional<Note>, std::string> NoteStore::findBySourcePath(std:
 }
 
 std::expected<std::vector<NoteSummary>, std::string> NoteStore::listNotes(int limit, int offset) const {
+    std::lock_guard lock(mutex_);
     if (!db_) return std::unexpected("database is not open");
 
     Stmt stmt;
@@ -460,6 +470,7 @@ std::expected<std::vector<NoteSummary>, std::string> NoteStore::listNotes(int li
 std::expected<std::vector<SearchResult>, std::string> NoteStore::searchNotes(
     std::string_view query,
     int limit) const {
+    std::lock_guard lock(mutex_);
     if (!db_) return std::unexpected("database is not open");
 
     const auto tokens = extractSearchTokens(query, 1);
@@ -541,6 +552,7 @@ std::expected<std::vector<Note>, std::string> NoteStore::retrieveRelevantNotes(
     std::string_view query,
     int maxNotes,
     std::optional<std::int64_t> excludeNoteId) const {
+    std::lock_guard lock(mutex_);
     if (!db_) return std::unexpected("database is not open");
     const int capped = std::max(1, maxNotes);
 
@@ -641,6 +653,7 @@ std::expected<void, std::string> NoteStore::exportTextFile(
 }
 
 int NoteStore::countNotes() const {
+    std::lock_guard lock(mutex_);
     if (!db_) return 0;
     Stmt stmt;
     if (!stmt.prepare(db_, "SELECT COUNT(*) FROM notes;")) {

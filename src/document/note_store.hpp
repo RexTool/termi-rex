@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -95,6 +96,7 @@ public:
 
 private:
     sqlite3* db_ = nullptr;
+    mutable std::recursive_mutex mutex_;
 
     [[nodiscard]] std::expected<void, std::string> initializeSchema();
     [[nodiscard]] std::string lastError() const;
