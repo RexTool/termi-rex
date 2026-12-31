@@ -22,21 +22,40 @@ target_include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+if(APPLE)
+    foreach(_tgt SQLite3::SQLite3 CURL::libcurl)
+        if(TARGET ${_tgt})
+            get_target_property(_inc ${_tgt} INTERFACE_INCLUDE_DIRECTORIES)
+            if(_inc MATCHES "\\.sdk/usr/include$")
+                set_target_properties(${_tgt} PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "")
+            endif()
+        endif()
+    endforeach()
+endif()
+
 target_link_libraries(
     termi_rex_core
     PUBLIC
     ftxui::component
     ftxui::dom
     ftxui::screen
-    SQLite::SQLite3
+    SQLite3::SQLite3
     Threads::Threads
     ${CMAKE_DL_LIBS}
 )
 
 if(CURL_FOUND)
+    message(STATUS "Termi-Rex: libcurl enabled for HTTP AI providers")
     target_compile_definitions(termi_rex_core PRIVATE TERMI_REX_HAS_CURL=1)
     target_link_libraries(termi_rex_core PRIVATE CURL::libcurl)
+else()
+    message(STATUS "Termi-Rex: libcurl not found; HTTP AI providers disabled")
 endif()
 
 add_executable(app main.cpp)
 target_link_libraries(app PRIVATE termi_rex_core)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    target_compile_options(termi_rex_core PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(app PRIVATE -Wall -Wextra -Wpedantic)
+endif()

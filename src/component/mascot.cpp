@@ -83,14 +83,11 @@ void MascotController::setThinking(bool thinking) {
     if (thinking) {
         if (config_.enabled) {
             mood_ = MascotMood::Thinking;
-            speech_ = "Thinking...";
+            speech_.clear();
             speechTicksRemaining_ = 0;
         }
     } else if (mood_ == MascotMood::Thinking) {
         mood_ = paused_ ? MascotMood::Sleeping : MascotMood::Roaming;
-        if (speech_ == "Thinking...") {
-            speech_.clear();
-        }
     }
 }
 

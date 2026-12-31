@@ -1,0 +1,125 @@
+#include "test_framework.hpp"
+
+#include <cstdlib>
+#include <filesystem>
+
+#include "core/command_parser.hpp"
+#include "core/config.hpp"
+#include "core/json.hpp"
+
+namespace fs = std::filesystem;
+using namespace termi_rex::core;
+
+TEST(json_roundtrip_and_unicode) {
+    const std::string raw = R"({
+        "name": "Termi-Rex \u2603",
+        "count": 42,
+        "ratio": 0.25,
+        "active": true,
+        "empty": null,
+        "items": ["a", "b\nc", {"nested": false}]
+    })";
+
+    auto parsed = JsonValue::parse(raw);
+    EXPECT_TRUE(parsed.has_value());
+    EXPECT_TRUE(parsed->isObject());
+    EXPECT_EQ(parsed->getString("name"), std::string("Termi-Rex \xE2\x98\x83"));
+    EXPECT_EQ(parsed->getInt("count"), 42);
+    EXPECT_EQ(parsed->getDouble("ratio"), 0.25);
+    EXPECT_TRUE(parsed->getBool("active"));
+    EXPECT_TRUE(parsed->get("empty")->isNull());
+
+    const std::string dumped = parsed->dump(2);
+    auto reparsed = JsonValue::parse(dumped);
+    EXPECT_TRUE(reparsed.has_value());
+    EXPECT_EQ(*reparsed, *parsed);
+}
+
+TEST(json_rejects_malformed_input) {
+    EXPECT_FALSE(JsonValue::parse("").has_value());
+    EXPECT_FALSE(JsonValue::parse("{unquoted: 1}").has_value());
+    EXPECT_FALSE(JsonValue::parse("[1, 2,]").has_value());
+    EXPECT_FALSE(JsonValue::parse("{\"a\": 1} trailing").has_value());
+}
+
+TEST(config_defaults_save_load_and_env_key) {
+    AppConfig cfg = AppConfig::defaults();
+    cfg.ai.enabled = true;
+    cfg.ai.provider = "openai";
+    cfg.ai.model = "gpt-4o-mini";
+    cfg.ai.apiKeyEnv = "TERMI_REX_TEST_KEY";
+    cfg.mascot.style = "compact";
+    cfg.commandAliases["dino"] = "rex";
+
+    const fs::path tmpPath = fs::temp_directory_path() / "termi_rex_test_config.json";
+    std::string err;
+    EXPECT_TRUE(cfg.saveToFile(tmpPath, &err));
+
+    auto loaded = AppConfig::loadFromFile(tmpPath);
+    fs::remove(tmpPath);
+
+    EXPECT_TRUE(loaded.has_value());
+    EXPECT_TRUE(loaded->ai.enabled);
+    EXPECT_EQ(loaded->ai.provider, std::string("openai"));
+    EXPECT_EQ(loaded->ai.model, std::string("gpt-4o-mini"));
+    EXPECT_EQ(loaded->mascot.style, std::string("compact"));
+    EXPECT_EQ(loaded->commandAliases.at("dino"), std::string("rex"));
+
+#if !defined(_WIN32)
+    setenv("TERMI_REX_TEST_KEY", "secret-from-env", 1);
+    EXPECT_EQ(loaded->ai.resolveApiKey(), std::string("secret-from-env"));
+    unsetenv("TERMI_REX_TEST_KEY");
+#endif
+}
+
+TEST(command_parser_builtins_goto_and_aliases) {
+    CommandParser parser({
+        {"ask", "ai"},
+        {"find", "search"},
+        {"pet", "rex pet"},
+    });
+
+    {
+        auto cmd = parser.parse("12");
+        EXPECT_EQ(cmd.action, CommandAction::GotoLine);
+        EXPECT_TRUE(cmd.lineNumber.has_value());
+        EXPECT_EQ(*cmd.lineNumber, 12);
+    }
+    {
+        auto cmd = parser.parse(":wq");
+        EXPECT_EQ(cmd.action, CommandAction::WriteQuit);
+    }
+    {
+        auto cmd = parser.parse("q!");
+        EXPECT_EQ(cmd.action, CommandAction::ForceQuit);
+    }
+    {
+        auto cmd = parser.parse("ask \"What is my plan?\"");
+        EXPECT_EQ(cmd.action, CommandAction::AskAi);
+        EXPECT_EQ(cmd.argument, std::string("\"What is my plan?\""));
+        EXPECT_EQ(cmd.tokens.size(), 1u);
+        EXPECT_EQ(cmd.tokens[0], std::string("What is my plan?"));
+    }
+    {
+        auto cmd = parser.parse("import \"my note.txt\" \"Sprint Plan\"");
+        EXPECT_EQ(cmd.action, CommandAction::ImportFile);
+        EXPECT_EQ(cmd.tokens.size(), 2u);
+        EXPECT_EQ(cmd.tokens[0], std::string("my note.txt"));
+        EXPECT_EQ(cmd.tokens[1], std::string("Sprint Plan"));
+    }
+    {
+        auto cmd = parser.parse("pet");
+        EXPECT_EQ(cmd.action, CommandAction::Mascot);
+        EXPECT_EQ(cmd.tokens.size(), 1u);
+        EXPECT_EQ(cmd.tokens[0], std::string("pet"));
+    }
+    {
+        auto cmd = parser.parse("find sqlite");
+        EXPECT_EQ(cmd.action, CommandAction::SearchNotes);
+        EXPECT_EQ(cmd.argument, std::string("sqlite"));
+    }
+    {
+        auto cmd = parser.parse("nonexistent");
+        EXPECT_EQ(cmd.action, CommandAction::Unknown);
+    }
+}
